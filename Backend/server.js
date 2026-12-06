@@ -124,18 +124,28 @@ app.get('/api/get-assigned-test', async (req, res) => {
         }
         
         if (activeWriting[group]) {
-            // Check if student already submitted
-            const alreadySubmitted = submittedEssays[group].some(e => e.username === student.username);
-            if (alreadySubmitted) {
-                return res.json({ 
-                    valid: true, 
-                    type: 'already_submitted', 
-                    message: 'Your essay has already been submitted. You have to wait until it\'s been corrected. You will be informed once the correction ends through the Telegram group.' 
+            // Check if the writing topic has expired (48 hours)
+            const expiresAt = activeWriting[group].expiresAt;
+            if (expiresAt && new Date(expiresAt) < new Date()) {
+                // Expired! Clear it from the database
+                await withDB(db => {
+                    db.activeWriting[group] = null;
                 });
+                activeWriting[group] = null; // Update local variable so it doesn't show up
             }
-            return res.json({ valid: true, type: 'writing', topicId: activeWriting[group].id, group });
-        }
-
+            
+            // If it's still active (not expired), proceed
+            if (activeWriting[group]) {
+                const alreadySubmitted = submittedEssays[group].some(e => e.username === student.username);
+                if (alreadySubmitted) {
+                    return res.json({ 
+                        valid: true, 
+                        type: 'already_submitted', 
+                        message: 'Your essay has already been submitted. You have to wait until it\'s been corrected. You will be informed once the correction ends through the Telegram group.' 
+                    });
+                }
+                return res.json({ valid: true, type: 'writing', topicId: activeWriting[group].id, group });
+            }
         res.json({ valid: true, active: false, group, message: `There is no active test at the moment for the ${group} group.` });
 
     } catch (error) {
