@@ -448,11 +448,12 @@ bot.on('callback_query', async (query) => {
 
         await withDB(db => {
             if (!db.activeWriting) db.activeWriting = { scientific: null, literature: null };
-            db.activeWriting[group] = { id: topicId, title: topicTitle };
+            // Calculate expiration: 48 hours from now (in milliseconds)
+            const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+            db.activeWriting[group] = { id: topicId, title: topicTitle, expiresAt: expiresAt };
             if (!db.activeTests) db.activeTests = { scientific: null, literature: null };
             db.activeTests[group] = null;
         });
-
         await bot.editMessageText(`✅ Writing topic *${topicTitle}* is now active for the *${group}* group.`, {
             chat_id: chatId, message_id: query.message.message_id, parse_mode: 'Markdown'
         });
