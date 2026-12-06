@@ -146,6 +146,8 @@ app.get('/api/get-assigned-test', async (req, res) => {
                 }
                 return res.json({ valid: true, type: 'writing', topicId: activeWriting[group].id, group });
             }
+        }
+
         res.json({ valid: true, active: false, group, message: `There is no active test at the moment for the ${group} group.` });
 
     } catch (error) {
@@ -171,11 +173,8 @@ app.post('/api/submit-essay', async (req, res) => {
         }
 
         await withDB(db => {
-            // Ensure the structure exists and is an array
             if (!db.submittedEssays) db.submittedEssays = {};
             if (!Array.isArray(db.submittedEssays[group])) db.submittedEssays[group] = [];
-            
-            // Push the new essay
             db.submittedEssays[group].push({
                 id: Date.now().toString(),
                 username,
@@ -184,7 +183,6 @@ app.post('/api/submit-essay', async (req, res) => {
             });
             console.log(`[API /submit-essay] Essay saved successfully. Total for ${group}: ${db.submittedEssays[group].length}`);
         });
-        
         res.json({ success: true });
     } catch (error) {
         console.error('[API /submit-essay] Error:', error.message);
@@ -207,6 +205,7 @@ app.get('/api/get-essays-for-correction', async (req, res) => {
         res.status(500).json({ essays: [] });
     }
 });
+
 app.post('/api/submit-essay-grade', async (req, res) => {
     try {
         const { essayId, group, grade, notes, correctedContent } = req.body;
@@ -237,7 +236,6 @@ app.post('/api/submit-essay-grade', async (req, res) => {
             const graded = (db.gradedEssays && db.gradedEssays[group]) || [];
             graded.sort((a, b) => b.grade - a.grade);
             
-            // Use HTML for safer Telegram formatting
             let leaderboardMsg = `📢 <b>The grades for ${topicTitle} are available for review (${group.toUpperCase()})</b>\n\n🏆 <b>Top Grades:</b>\n`;
             graded.slice(0, 5).forEach((e, i) => {
                 leaderboardMsg += `${i + 1}. ${e.username} - ${e.grade}/5\n`;
@@ -252,7 +250,6 @@ app.post('/api/submit-essay-grade', async (req, res) => {
                 console.error(`[Queue Empty] Group ID for ${group} is missing in environment variables!`);
             }
             
-            // Clear active writing so students go back to normal
             await withDB(db => {
                 db.activeWriting[group] = null;
             });
@@ -264,7 +261,6 @@ app.post('/api/submit-essay-grade', async (req, res) => {
         res.status(500).json({ success: false });
     }
 });
-
 
 app.post('/api/send-quiz-result', async (req, res) => {
     try {
@@ -289,7 +285,6 @@ app.post('/api/create-checkout', async (req, res) => {
         let formattedUsername = telegramUsername.trim();
         if (!formattedUsername.startsWith('@')) formattedUsername = '@' + formattedUsername;
 
-        // Generate a temporary invoice ID (will be updated with the real one if Chargily succeeds)
         const tempInvoiceId = `temp_${Date.now()}`;
         
         const studentData = { 
@@ -307,31 +302,18 @@ app.post('/api/create-checkout', async (req, res) => {
             renewalCount: 0 
         };
         
-        // ==========================================
-        // 1. SAVE STUDENT TO DATABASE IMMEDIATELY
-        // ==========================================
         await withDB(db => {
             if (!db.students) db.students = [];
-            
-            // Check if student already exists by username to prevent duplicates
             const existingIdx = db.students.findIndex(s => s.username === studentData.username);
             if (existingIdx !== -1) {
-                // Update existing record
                 db.students[existingIdx] = { ...db.students[existingIdx], ...studentData };
             } else {
-                // Add new record
                 db.students.push(studentData);
             }
         });
 
-        // ==========================================
-        // 2. SEND TELEGRAM NOTIFICATION (NEW REGISTRATION)
-        // ==========================================
         await telegramNotify(`🆕 *New Registration*\n\nName: ${fullName}\nTelegram: ${formattedUsername}\nWilaya: ${wilaya}\nShaba: ${shaba}\n\nStatus: *Pending (Awaiting Payment)*`);
 
-        // ==========================================
-        // 3. CREATE CHARGILY CHECKOUT
-        // ==========================================
         const chargilyPayload = { 
             amount: 2000, 
             currency: 'dzd', 
@@ -349,23 +331,16 @@ app.post('/api/create-checkout', async (req, res) => {
             { label: 'chargily:create-checkout' }
         );
 
-        // ==========================================
-        // 4. UPDATE STUDENT WITH REAL INVOICE ID
-        // ==========================================
         const realInvoiceId = chargilyResponse.data.id;
         await withDB(db => {
             const student = db.students.find(s => s.username === formattedUsername);
             if (student) student.invoiceId = realInvoiceId;
         });
 
-        // 5. REDIRECT STUDENT TO PAYMENT PAGE
         res.json({ checkoutUrl: chargilyResponse.data.checkout_url });
             
     } catch (error) {
         console.error('Checkout Error:', error.message);
-        
-        // Even if Chargily fails, the student is saved in the DB.
-        // We return a fallback URL or ask them to contact support.
         let errorMsg = 'Failed to initiate payment. Your registration is saved, please contact support to complete payment.';
         if (error.response && error.response.data) {
             errorMsg = typeof error.response.data === 'string' ? error.response.data : (error.response.data.message || JSON.stringify(error.response.data));
