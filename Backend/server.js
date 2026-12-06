@@ -240,7 +240,7 @@ app.post('/api/submit-essay-grade', async (req, res) => {
             // Use HTML for safer Telegram formatting
             let leaderboardMsg = `📢 <b>The grades for ${topicTitle} are available for review (${group.toUpperCase()})</b>\n\n🏆 <b>Top Grades:</b>\n`;
             graded.slice(0, 5).forEach((e, i) => {
-                leaderboardMsg += `${i + 1}. ${e.username} - ${e.grade}/100\n`;
+                leaderboardMsg += `${i + 1}. ${e.username} - ${e.grade}/5\n`;
             });
 
             const groupId = group === 'scientific' ? process.env.TELEGRAM_GROUP_CHAT_ID : process.env.TELEGRAM_LITERATURE_GROUP_CHAT_ID;
