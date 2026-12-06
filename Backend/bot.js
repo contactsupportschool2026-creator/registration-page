@@ -435,15 +435,19 @@ bot.on('callback_query', async (query) => {
         return;
     }
 
-    if (data.startsWith('setwrit_choose_')) {
+        if (data.startsWith('setwrit_choose_')) {
         const parts = data.replace('setwrit_choose_', '');
         const group = parts.startsWith('scientific') ? 'scientific' : 'literature';
         const topicId = parts.replace(`${group}_`, '');
 
-        const topics = [
-            { id: 'WE1_LIT', title: 'Above the Law (Literature)' }
+        // Full list of topics to find the correct title
+        const allTopics = [
+            { id: 'WE1_LIT', title: 'Above the Law', group: 'literature' },
+            { id: 'WE2_MOD', title: 'Modern Civilization Threats', group: 'scientific' },
+            { id: 'WE3_ANC', title: 'Collapse of Ancient Civilizations', group: 'literature' },
+            { id: 'WE4_ISL', title: 'Islamic Golden Age', group: 'literature' }
         ];
-        const topic = topics.find(t => t.id === topicId);
+        const topic = allTopics.find(t => t.id === topicId);
         const topicTitle = topic ? topic.title : 'Writing Expression';
 
         await withDB(db => {
@@ -460,11 +464,10 @@ bot.on('callback_query', async (query) => {
         await bot.answerCallbackQuery(query.id, { text: 'Writing assigned!' });
         return;
     }
-
     // ==========================================
     // RELEASE CORRECTED ESSAYS HANDLER (PDF VERSION)
     // ==========================================
-    if (data.startsWith('setwrit_release_')) {
+        if (data.startsWith('setwrit_release_')) {
         const group = data.replace('setwrit_release_', '');
         
         try {
@@ -498,7 +501,6 @@ bot.on('callback_query', async (query) => {
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
             
-            // Clear the graded essays array after releasing them so they aren't sent twice
             await withDB(db => {
                 if (db.gradedEssays) db.gradedEssays[group] = [];
             });
@@ -511,13 +513,11 @@ bot.on('callback_query', async (query) => {
 
                 if (groupChatId) {
                     let summary = `📊 *Writing Expression Results – ${group.toUpperCase()}*\n\n`;
-        
                     gradedEssays.forEach((essay, i) => {
-                        summary += `${i + 1}. \( {essay.username} — * \){essay.grade}/100*\n`;
+                        // FIXED SYNTAX ERROR HERE
+                        summary += `${i + 1}. ${essay.username} — *${essay.grade}/5*\n`;
                     });
-
                     summary += `\n_Total: ${gradedEssays.length} students_`;
-
                     await bot.sendMessage(groupChatId, summary, { parse_mode: 'Markdown' });
                 }
             } catch (err) {
