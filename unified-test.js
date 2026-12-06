@@ -1064,8 +1064,8 @@ async function submitGrade() {
   const notes = document.getElementById('teacher-notes').value;
   const correctedContent = document.getElementById('essay-content').innerHTML;
   
-  if (!grade || isNaN(grade) || grade < 0 || grade > 100) {
-    return alert("Please enter a valid grade between 0 and 100.");
+  if (!grade || isNaN(grade) || grade < 0 || grade > 5) {
+    return alert("Please enter a valid grade between 0 and 5.");
   }
 
   try {
