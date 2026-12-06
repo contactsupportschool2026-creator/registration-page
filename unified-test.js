@@ -1029,13 +1029,18 @@ function renderNextEssay() {
   document.getElementById('grade-input').value = "";
 }
 
-function applyAnnotation(className) {
+function applyAnnotation(color, isHighlight = false) {
   const selection = window.getSelection();
-  if (!selection.rangeCount || selection.isCollapsed) return;
+  if (!selection.rangeCount || selection.isCollapsed) return alert("Please select text in the essay first.");
   
   const range = selection.getRangeAt(0);
   const span = document.createElement('span');
-  span.className = className;
+  
+  if (isHighlight) {
+    span.style.backgroundColor = color;
+  } else {
+    span.style.color = color;
+  }
   
   try {
     range.surroundContents(span);
