@@ -489,7 +489,7 @@ bot.on('callback_query', async (query) => {
             for (const essay of gradedEssays) {
                 const pdfBuffer = await generateEssayPDF(essay);
                 await bot.sendDocument(chatId, pdfBuffer, {
-                    caption: `📄 ${essay.username} - Grade: ${essay.grade}/100`
+                    caption: `📄 ${essay.username} - Grade: ${essay.grade}/5`
                 }, {
                     filename: `${essay.username.replace('@','')}_essay.pdf`,
                     contentType: 'application/pdf'
