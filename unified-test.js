@@ -346,6 +346,70 @@ const ALL_WRITING_TOPICS = {
       "natural disasters: drought, floods..."
     ]
   },
+   "WE5_PLA": {
+    id: "WE5_PLA",
+    title: "Writing Expression",
+    topic: "Nowadays, many students copy and paste content from social media and other websites without mentioning the original source. You have noticed that some of your classmates do this regularly. Write an opinion article of about 80 to 120 words for your school magazine to raise their awareness about the bad effects of plagiarism among students. Make the best use of the following notes:",
+    bullets: [
+      "Discourages creativity and personal effort (thinking and writing skills)",
+      "Leads to school problems (low marks / punishment / failure)",
+      "Affects trust and credibility with teachers and peers – harms future education and career chances"
+    ]
+  },
+  "WE6_INT": {
+    id: "WE6_INT",
+    title: "Writing Expression",
+    topic: "With the widespread use of the internet, many people get deceived by scammers. As a member of an anti-fraud agency, write an article of about 80 to 120 words for a local newspaper to suggest measures to raise people’s awareness and make them alert to stay safe. Make the best use of the following notes:",
+    bullets: [
+      "Verify offers through official company websites",
+      "Question overly attractive listings",
+      "Avoid sharing personal or financial details without confirmation",
+      "Online platforms must strengthen security and monitor suspicious activity"
+    ]
+  },
+  "WE7_CHL": {
+    id: "WE7_CHL",
+    title: "Writing Expression",
+    topic: "Child labor is a violation of children’s rights. Write a composition of about 80 to 120 words in which you make suggestions about how to protect children from different abuses and eradicate child labor. The following notes may help:",
+    bullets: [
+      "Support poor families – provide jobs / ensure better wages for parents",
+      "Invest in quality accessible education for children",
+      "Pass strict laws to ban child labor",
+      "Raise people’s awareness about this issue"
+    ]
+  },
+   "WE8_SOC": {
+    id: "WE8_SOC",
+    title: "Writing Expression",
+    topic: "There are companies whose only concern is making profits. Being a successful businessman, you are invited to attend a conference and deliver a speech of about 80 to 120 words on the benefits of a company to be socially responsible. Use the following cues:",
+    bullets: [
+      "Socially responsible companies develop: consumers’ trust, good reputation",
+      "Employees (motivated)",
+      "Contributing to the well-being of the community"
+    ]
+  },
+  "WE9_TAX": {
+    id: "WE9_TAX",
+    title: "Writing Expression",
+    topic: "You are a student who has recently learned about tax evasion in social studies class. Your classmates are curious about the topic, but they do not have a clear understanding of it and its consequences. Write a presentation of about 80 to 120 words in which you inform your classmates about tax evasion and its effects. Make the best use of the following notes:",
+    bullets: [
+      "Illegal act of avoiding taxes by lying about income and expenses",
+      "Method: hiding income, fake deduction, fake documents…",
+      "Consequences: on individual (fines, jail time, loss of assets…), on public (less money for public services, higher taxes for others)"
+    ]
+  },
+  "WE10_CYB": {
+    id: "WE10_CYB",
+    title: "Writing Expression",
+    topic: "Imagine you were appointed Director of Computing Network Security in your country. Write a speech of about 120 words for a press conference in which you talk about the measures you would take to fight cyber criminality (computer crimes). The following notes may help:",
+    bullets: [
+      "To pass through laws – to punish hackers – prison / fines",
+      "To organize campaigns – to raise people’s awareness",
+      "To encourage victims of computer crimes to denounce hackers",
+      "To reinforce security systems – to use powerful software",
+      "To invest money to develop new computing security programs"
+    ]
+  },
   "WE4_ISL": {
     id: "WE4_ISL",
     title: "Writing Expression",
