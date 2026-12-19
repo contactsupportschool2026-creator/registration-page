@@ -419,6 +419,268 @@ const ALL_WRITING_TOPICS = {
       "Spread literature and arts (music, books, poetry...)",
       "Made many discoveries/ inventions (medicine, astronomy, chemistry)"
     ]
+  },
+       "WE11_NEP": {
+    id: "WE11_NEP",
+    title: "Nepotism",
+    topic: "The issue with nepotism is that it can destroy a positive work environment and demoralize employees. A leader must confront it as soon as possible and its elimination from the workplace is crucial. There are several ways to get rid of it. Use the following notes to write a composition of about 80 to 120 words on how to avoid nepotism:",
+    bullets: [
+      "Create an anti-nepotism policy as one of company values",
+      "Develop anonymous employee feedback systems where they can raise their concerns if they witness nepotism",
+      "Resort to a hiring policy that onboards individuals based on experience and qualifications"
+    ]
+  },
+  "WE12_SMG": {
+    id: "WE12_SMG",
+    title: "Smuggling",
+    topic: "In a message on Facebook, one of your friends told you that he or she intends to leave the country on board a small boat with the help of a smuggler in order to look for a better life in Europe. Write a paragraph talking about people smuggling and advising your friend not to take the risk. You can use these notes:",
+    bullets: [
+      "People smuggling / unethical / illegal behavior",
+      "Human right abuse",
+      "Risk of death",
+      "Not take the risk / be patient / study hard / work hard…"
+    ]
+  },
+  "WE13_CNT": {
+    id: "WE13_CNT",
+    title: "Counterfeiting",
+    topic: "Some consumers don’t hesitate to buy counterfeit products even though they know well that it is illegal and can have harmful effects. Write an article of about 80 to 100 words about the reasons that make them buy these kinds of products. The following notes may help you:",
+    bullets: [
+      "People’s low income",
+      "Counterfeits cheap / affordable",
+      "Easily found / available in the market",
+      "Perfect imitation / look like the original ones"
+    ]
+  },
+    "WE14_ETH": {
+    id: "WE14_ETH",
+    title: "Unethical behaviors of companies",
+    topic: "Our environment and society are being threatened by irresponsible companies in the present time which can lead to harmful effects on community and environment. Write a public statement through which you denounce the unethical behaviors of those companies and suggest solutions to end this problem. Use the following notes:",
+    bullets: [
+      "Polluting the environment / bad working condition / employing children / unsafe products",
+      "Harming the environment / infectious diseases / endangering the life of children",
+      "Imposing strict laws / conducting social audits / whistleblowing"
+    ]
+  },
+  "WE15_COR": {
+    id: "WE15_COR",
+    title: "the disadvantages of corrupt practices",
+    topic: "Smuggling, bribery and embezzlement are all kinds of corruption. Imagine you are organizing a campaign against corruption. Using the following notes, write a short speech in which you state the disadvantages of corrupt practices and suggest solutions to eradicate this crime:",
+    bullets: [
+      "Damages societies / undermines democracy and the rule of law",
+      "Cause big loss to companies and national revenue",
+      "Allows organized crimes / bad reputation to the country",
+      "Punish corrupt people / impose sever laws"
+    ]
+  },
+  "WE16_ADS": {
+    id: "WE16_ADS",
+    title: "The impacts of advertisements",
+    topic: "You feel you are a victim of advertising. Write an article of about 80 to 100 words for your school magazine denouncing the impacts ads have on your lifestyle. Make the best use of the following notes:",
+    bullets: [
+      "manipulate / over-consumption",
+      "change eating habits / health problems",
+      "waste of money / debts",
+      "household waste / environmental problems"
+    ]
+  },
+  "WE17_BUS": {
+    id: "WE17_BUS",
+    title: "Advice for a successful business",
+    topic: "You are a successful businessman. Your friend wants to practice business. Which pieces of advice do you give him in order to succeed in business? The following notes may help you:",
+    bullets: [
+      "ill gotten gains never prosper/ work ethically",
+      "respect labour standards",
+      "not be involved in corruption affairs",
+      "not to be greedy / ......."
+    ]
+  },
+  "WE18_FTC": {
+    id: "WE18_FTC",
+    title: "how to fight counterfeiting",
+    topic: "Using the following notes to write a composition on how to fight counterfeiting:",
+    bullets: [
+      "Help consumers recognize genuine products.",
+      "Sensitize consumers on the harmful effect of fake products.",
+      "Governments pass strict and severe laws to fight imitation.",
+      "Companies should reduce the price of genuine products.",
+      "People must boycott fake products."
+    ]
+  },
+  "WE19_HTF": {
+    id: "WE19_HTF",
+    title: "Human trafficking",
+    topic: "In your neighborhood, a child was kidnapped by traffickers who removed his / her organs to sell them at high prices inside and outside the country. You were deeply affected and you decided to react. Write an article of about 80 to 120 words for the local newspaper to denounce such a dirty business and suggest measures to eradicate it. Make the use of the following notes:",
+    bullets: [
+      "Kidnapping / children / crime",
+      "Society / shocked / condemn",
+      "Doctors / respect medical ethics’ code",
+      "Authorities / punish wrongdoers"
+    ]
+  },
+  "WE17_BUS": {
+    id: "WE17_BUS",
+    title: "Advice for a successful business",
+    topic: "You are a successful businessman. Your friend wants to practice business. Which pieces of advice do you give him in order to succeed in business? The following notes may help you:",
+    bullets: [
+      "ill gotten gains never prosper/ work ethically",
+      "respect labour standards",
+      "not be involved in corruption affairs",
+      "not to be greedy / ......."
+    ]
+  },
+  "WE18_FTC": {
+    id: "WE18_FTC",
+    title: "how to fight counterfeiting",
+    topic: "Using the following notes to write a composition on how to fight counterfeiting:",
+    bullets: [
+      "Help consumers recognize genuine products.",
+      "Sensitize consumers on the harmful effect of fake products.",
+      "Governments pass strict and severe laws to fight imitation.",
+      "Companies should reduce the price of genuine products.",
+      "People must boycott fake products."
+    ]
+  },
+  "WE19_HTF": {
+    id: "WE19_HTF",
+    title: "Human trafficking",
+    topic: "In your neighborhood, a child was kidnapped by traffickers who removed his / her organs to sell them at high prices inside and outside the country. You were deeply affected and you decided to react. Write an article of about 80 to 120 words for the local newspaper to denounce such a dirty business and suggest measures to eradicate it. Make the use of the following notes:",
+    bullets: [
+      "Kidnapping / children / crime",
+      "Society / shocked / condemn",
+      "Doctors / respect medical ethics’ code",
+      "Authorities / punish wrongdoers"
+    ]
+  },
+  "WE20_PIR": {
+    id: "WE20_PIR",
+    title: "Piracy",
+    topic: "Piracy has become a real issue that affects the cultural and intellectual fields mainly. Being an artist yourself, you have realized that you creations are being pirated. Write an article of about 80 to 120 words for a local newspaper to denounce such an unethical act and suggest measures to fight this malpractice. Make the best use of the following notes:",
+    bullets: [
+      "Reduce revenues of software industry",
+      "Kill creativity",
+      "Enforce anti-piracy laws",
+      "Sensitize people about the effects of piracy"
+    ]
+  },
+  "WE21_HTF2": {
+    id: "WE21_HTF2",
+    title: "Human trafficking 2",
+    topic: "According to the latest statistics initiated by the organization “United Against Human Trafficking” (UAHT), tens of thousands of people become victims of human traffickers each year, which is considered unethical. As a member of a humanitarian association, write an article of about 80 to 120 words for a local newspaper to urge public authorities to take appropriate measures to combat this crime. Make the best use of the following notes:",
+    bullets: [
+      "Pass stringent laws / break up criminal networks / penalize smugglers",
+      "Launch sensitizing campaigns: dangers of this issue, exploitation, abuse, uncertain destiny",
+      "advise people / reject / suspicious work offers abroad"
+    ]
+  },
+  "WE22_DCP": {
+    id: "WE22_DCP",
+    title: "Denouncing corrupt people",
+    topic: "Some people are more likely to feel above the law because they are rich. They lie, steal, cheat and engage in other unethical behaviours because their money makes them feel untouchable. Write an opinion article of about 80 to 120 words for the local newspaper to denounce those people and suggest what you can do to become a good citizen. Make the best use of the following notes:",
+    bullets: [
+      "encourage whistleblowing",
+      "engage in anti-corruption associations",
+      "act ethically and legally",
+      "respect the rules of the community"
+    ]
+  },
+  "WE23_MLD": {
+    id: "WE23_MLD",
+    title: "Money laundering",
+    topic: "Money laundering is a serious threat to the development of the country and its financial system. Write an article of about 80 to 120 words to your local newspaper to sensitize citizens about the dangers of this unethical practice on the country’s economy. The following notes may help you:",
+    bullets: [
+      "country’s reputation",
+      "slow development",
+      "loss in income",
+      "less control on economy"
+    ]
+  },
+  "WE24_CHJ": {
+    id: "WE24_CHJ",
+    title: "Cheating and judgement",
+    topic: "We sometimes let ourselves get away with cheating that we would blame in others for. We tend to judge unethical behaviours in others but not in ourselves. Write an article of about 80 to 120 words for your school magazine in which you raise awareness about the topic. Make the best use of the following notes:",
+    bullets: [
+      "cheat / unethical / for all",
+      "behave / moral / values",
+      "watch / imitate / good behaviour",
+      "avoid / judgement / other"
+    ]
+  },
+  "WE25_EST": {
+    id: "WE25_EST",
+    title: "Ethical standards in teaching",
+    topic: "Ethical standards are an important dimension in all the professions among them teaching. Write a composition of about 80 words in which you explain what are the ethics that should be applied at schools by teachers. The following notes may help you:",
+    bullets: [
+      "Punctuate / esteem you job.",
+      "Respect",
+      "Equality"
+    ]
+  },
+  "WE26_PFX": {
+    id: "WE26_PFX",
+    title: "Price fixing",
+    topic: "In the battle against price fixing, vigilance and collaboration are paramount. As a conscious citizen, write an expository article of about 80 to 120 words to sensitise consumers about how to fight this mal-practice. Make the best use of the following notes:",
+    bullets: [
+      "To keep an eye on prices and compare them.",
+      "To whistleblow suspicious prices to authorities.",
+      "To buy from fair businesses.",
+      "To share information about price fixing with others.",
+      "To support stronger laws against price fixing."
+    ]
+  },
+  "WE27_ADS": {
+    id: "WE27_ADS",
+    title: "Your opinion about ads",
+    topic: "Some people argue that advertising is beneficial for consumers while others say the opposite. Write an article telling your opinion",
+    bullets: []
+  },
+  "WE28_CRF": {
+    id: "WE28_CRF",
+    title: "Corruption forms",
+    topic: "In your class, many students keep relating unethical behaviors and corruption to business only. Therefore, you have decided to enlighten them. Write a public statement of about 80 to 120 words to sensitize your fellow classmates about the other forms of corruption in which ordinary citizens may be involved in. Make the best use of the following notes:",
+    bullets: [
+      "Being late for work.",
+      "Copyright thefts.",
+      "Buying goods of suspected origins.",
+      "Nepotism in public and private institutions"
+    ]
+  },
+  "WE29_SAU": {
+    id: "WE29_SAU",
+    title: "Social auditing",
+    topic: "Social auditing is one of the best tools to improve a company’s productivity and reputation. Use the following notes to write a composition of about 70-80 words in which you state the benefits of social auditing:",
+    bullets: [
+      "to achieve the best social performance possible",
+      "to facilitate organizational improvement",
+      "to improve relationships with stakeholders",
+      "to increase transparency.",
+      "to project a good image in light of negative publicity."
+    ]
+  },
+  "WE30_IPR": {
+    id: "WE30_IPR",
+    title: "Intellectual property",
+    topic: "Write a paragraph of about 10 lines on the following topic: “How can intellectual property theft be fought?” Use the following notes:",
+    bullets: [
+      "Implement stringent anti-piracy laws",
+      "Forbid downloading music hits, invention designs, and brand symbols from internet",
+      "Enforce the role of national associations and governmental bodies to protect copyright and trademark holders",
+      "Rehabilitate the value of creativity and innovation in business"
+    ]
+  },
+  "WE31_CRF2": {
+    id: "WE31_CRF2",
+    title: "Corruption forms",
+    topic: "Most people think that corruption is limited to bribery. However, this latter takes many other forms. Write an article of about 80 to 100 words to your school magazine to inform your schoolmates about the different unethical practices. The following notes may help you:",
+    bullets: [
+      "hiding income - not paying taxes",
+      "embezzlement",
+      "nepotism",
+      "child exploitation",
+      "working long hours / underpaid",
+      "counterfeiting",
+      "fraud"
+    ]
   }
 };
 
