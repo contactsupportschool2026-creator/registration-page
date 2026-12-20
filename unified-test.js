@@ -681,6 +681,134 @@ const ALL_WRITING_TOPICS = {
       "counterfeiting",
       "fraud"
     ]
+  },
+  "WE32_COL": {
+    id: "WE32_COL",
+    title: "The causes of the collapse",
+    topic: "Using the following notes, write a composition article explaining the causes of the collapse of ancient civilizations:",
+    bullets: [
+      "Natural catastrophes such as droughts and floods",
+      "Conflicts within ruling families for leadership",
+      "Civil wars / external invasions/ economic disruption and political struggles",
+      "Regression in scientific development",
+      "Diseases and overpopulation"
+    ]
+  },
+  "WE33_ARC": {
+    id: "WE33_ARC",
+    title: "the importance of archaeological sites",
+    topic: "Archaeological sites are considered as a medium between the past and the present since they reveal to us how our ancestors used to live and make us know more about the secret of ancient civilizations. As a student who is interested in archaeology, write a speech of about 120 to 150 words to your facebook followers in which you mention the importance of archaeological sites and say what should be done to protect them from destruction. The following notes may help you:",
+    bullets: [
+      "Understanding our past",
+      "Preserving cultural heritage/ informing future generations",
+      "Hold significant economic value through tourism",
+      "Educating the public",
+      "UNICEF/ Avoid destruction of historical sites in wars"
+    ]
+  },
+  "WE34_ROM": {
+    id: "WE34_ROM",
+    title: "the Roman ruins in Algeria",
+    topic: "Your friend wants to visit Algeria and he asks for information about the Roman ruins in Algeria. Use the following notes to write an email to your friend about Tipaza:",
+    bullets: [
+      "Located 70km west of Algiers",
+      "The first Phoenician trading center",
+      "Became Roman military colony by the emperor Claudius",
+      "Destroyed by the Vandals in 430 AD",
+      "Reconstructed by the Byzantines one century later",
+      "Destroyed again by Umayyad forces"
+    ]
+  },
+    "WE35_RIV": {
+    id: "WE35_RIV",
+    title: "The importance of rivers",
+    topic: "Most of the ancient civilizations rose near rivers like ancient Egyptians, Mesopotamia and Indus Valley civilization. As a student who is interested in the study of ancient societies, write a newspaper article of about 120 to 150 words in which you mention the importance of rivers that helped these civilizations flourish by giving examples. Make the best use of the following notes:",
+    bullets: [
+      "A steady supply of drinking water and irrigation",
+      "Water made the land fertile for growing crops/ transport goods and people",
+      "Ancient Egyptians “Nile river” / Mesopotamia ‘’Tigris and Euphrates rivers’"
+    ]
+  },
+  "WE36_PHS": {
+    id: "WE36_PHS",
+    title: "preserving historical sites in Algeria",
+    topic: "Algeria is rich in historical and archaeological sites. Unfortunately, most of them are exposed to decay and degradation. Write a newspaper article of about 120 to 150 words to urge the authorities to value this cultural heritage and take practical measures to protect it. Make the best use of the following notes:",
+    bullets: [
+      "Encourage archaeological research /Uncover buried parts / hidden vestiges ...",
+      "Rehabilitate buildings of historical interest ...",
+      "Carry out regular maintenance works / cleaning campaigns ...",
+      "Build fences / walls / Post permanent safety guards / Prevent visitors from damaging the sites ...",
+      "Pass laws against illegal trade / smuggling archaeological objects ..."
+    ]
+  },
+  "WE37_PRC": {
+    id: "WE37_PRC",
+    title: "Preserving our civilization",
+    topic: "Most of the ancient civilizations fell mostly because of wars, droughts and natural disasters and our modern civilization is facing more challenges that can lead to its collapse. As a member of Greenpeace organization in your country, write a public statement of about 80 to 120 words to convince decision makers worldwide to take action to preserve our civilization. Make the best use of the following notes:",
+    bullets: [
+      "ban nuclear weapons more money to fight pandemics",
+      "reduce pollution and global warming",
+      "encourage renewable energies"
+    ]
+  },
+  "WE38_CMC": {
+    id: "WE38_CMC",
+    title: "The collapse of our modern civilization",
+    topic: "All ancient civilizations rose, fell and then vanished because of wars, internal and external conflicts, epidemics, etc. How about our modern civilization? What, in your opinion, threatens the world today? Use the following notes to write a composition of about 100 to 120 words (Illustrate with examples):",
+    bullets: [
+      "nuclear wars / internal and external conflicts",
+      "diseases",
+      "climate change",
+      "pollution",
+      "economic collapse",
+      "natural disasters"
+    ]
+  },
+  "WE39_EGY": {
+    id: "WE39_EGY",
+    title: "The Egyptian civilization",
+    topic: "You recently visited the Pyramids as part of an exchange programme between The ministry of national education and that of Egypt. Your teacher asked you to prepare a report on your visit to share with your schoolmates. Write an article of about 80 to 120 words to your school magazine to tell about the rise and achievements of the ancient Egyptian civilization. The following notes may help you:",
+    bullets: [
+      "along the Nile river / -5000 BC",
+      "The Pharaoh/ the absolute monarch of the country",
+      "Achievements : The Pyramids",
+      "irrigation systems",
+      "mummification"
+    ]
+  },
+  "WE40_CON": {
+    id: "WE40_CON",
+    title: "Contributions of ancient civilization",
+    topic: "Many students mistakenly believe that ancient civilizations made no contributions to modern societies. Use the following ideas to write an article of about 80 to 120 words, in which you explain and shed light on those contributions to your fellow students. The following notes may help you:",
+    bullets: [
+      "Developing systems of writing",
+      "Improving agriculture and irrigation",
+      "Inventing tools and making discoveries",
+      "Organizing social life"
+    ]
+  },
+  "WE41_ISL": {
+    id: "WE41_ISL",
+    title: "The Islamic civilization",
+    topic: "In your class, many pupils were not able to talk about the Islamic civilization. Therefore, your teacher asked you to write an article of about 80 to 100 words to inform your classmates about its achievements and contributions to humanity. The following notes may help you:",
+    bullets: [
+      "Governing ways",
+      "Organized society",
+      "Scientific achievements",
+      "New irrigation and agricultural systems",
+      "Discoveries / essential for modern studying"
+    ]
+  },
+  "WE42_ARC": {
+    id: "WE42_ARC",
+    title: "Archaeological site",
+    topic: "While studying about ancient civilizations, your school organized a trip to an archaeological site in your region. Write an article of about 70 to 80 words for your school magazine in which you describe the site. You can use the following notes:",
+    bullets: [
+      "name / location of the site",
+      "description of the site",
+      "historical value (civilization/period)",
+      "state of preservation"
+    ]
   }
 };
 
