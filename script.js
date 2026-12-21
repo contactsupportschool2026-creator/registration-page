@@ -116,11 +116,24 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const parsedDate = new Date(`${payload.dob}T00:00:00`);
+        // Validate the calendar date in UTC to avoid timezone shifting
+        // (toISOString() can turn a valid local date into the previous day).
+        const [year, month, day] = payload.dob.split('-').map(Number);
+        const parsedDate = new Date(Date.UTC(year, month - 1, day));
+        const validCalendarDate =
+            parsedDate.getUTCFullYear() === year &&
+            parsedDate.getUTCMonth() === month - 1 &&
+            parsedDate.getUTCDate() === day;
+        const today = new Date();
+        const todayUtc = Date.UTC(
+            today.getFullYear(),
+            today.getMonth(),
+            today.getDate()
+        );
+
         if (
-            Number.isNaN(parsedDate.getTime()) ||
-            parsedDate.toISOString().slice(0, 10) !== payload.dob ||
-            parsedDate > new Date()
+            !validCalendarDate ||
+            parsedDate.getTime() > todayUtc
         ) {
             submitBtn.classList.add('shake');
             alert('Please enter a valid date of birth in YYYY-MM-DD format.');
