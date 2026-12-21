@@ -1,100 +1,159 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const API_BASE = 'https://registration-page-9888765.onrender.com';
+
+    const fullName = document.getElementById('fullName');
+    const telegramUsername = document.getElementById('telegramUsername');
+    const dob = document.getElementById('dob');
+    const wilaya = document.getElementById('wilaya');
+    const shaba = document.getElementById('shaba');
+    const nizami = document.getElementById('nizami');
+    const schoolName = document.getElementById('schoolName');
     const submitBtn = document.getElementById('submitBtn');
-    const dobInput = document.getElementById('dob');
     const loadingOverlay = document.getElementById('loadingOverlay');
 
-    // 1. Format DOB input automatically
-    dobInput.addEventListener('input', (e) => {
-        let value = e.target.value.replace(/\D/g, '');
-        if (value.length >= 2) value = value.substring(0, 4) + '-' + value.substring(4);
-        if (value.length >= 5) value = value.substring(0, 7) + '-' + value.substring(7);
-        if (value.length > 10) value = value.substring(0, 10);
-        e.target.value = value;
+    if (!submitBtn || !loadingOverlay) return;
+
+    dob.addEventListener('input', () => {
+        const digits = dob.value.replace(/\D/g, '').slice(0, 8);
+        let formatted = digits;
+        if (digits.length > 4) {
+            formatted = digits.slice(0, 4) + '-' + digits.slice(4, 6);
+            if (digits.length > 6) formatted += '-' + digits.slice(6, 8);
+        }
+        dob.value = formatted;
     });
 
-    // 2. Helper to log frontend errors to your Telegram bot
-    async function logToTelegram(message) {
+    async function logError(message) {
         try {
-            await fetch('https://registration-page-9888765.onrender.com/api/log-error', {
+            await fetch(`${API_BASE}/api/log-error`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: message })
+                body: JSON.stringify({ message: `REGISTRATION: ${message}` })
             });
-        } catch (e) {
-            console.error('Failed to send log:', e);
-        }
+        } catch (_) {}
     }
 
-    // 3. Handle Form Submission
+    function showFailure(message) {
+        loadingOverlay.innerHTML = '';
+        const title = document.createElement('div');
+        title.className = 'loader-text';
+        title.textContent = 'Registration could not be completed.';
+        const detail = document.createElement('p');
+        detail.className = 'loader-text';
+        detail.style.color = '#b00020';
+        detail.textContent = message || 'Please check your connection and try again.';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = 'Back to registration';
+        retry.style.cssText = 'padding:14px 22px;border:0;border-radius:10px;background:#111;color:#fff;font:600 14px "JetBrains Mono",monospace;cursor:pointer;';
+        retry.addEventListener('click', () => {
+            loadingOverlay.classList.remove('active');
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Register';
+        });
+        loadingOverlay.append(title, detail, retry);
+    }
+
+    function showSuccess(data) {
+        loadingOverlay.innerHTML = '';
+        loadingOverlay.style.padding = '28px';
+        loadingOverlay.style.textAlign = 'center';
+
+        const title = document.createElement('h2');
+        title.textContent = 'Registration completed!';
+        title.style.cssText = 'font:800 24px Montserrat,sans-serif;color:#111;margin-bottom:8px;';
+
+        const message = document.createElement('p');
+        message.textContent = 'Your information has been saved. Follow these two steps to activate your access.';
+        message.style.cssText = 'font:400 13px "JetBrains Mono",monospace;color:#666;max-width:420px;margin:0 auto 24px;';
+
+        const actions = document.createElement('div');
+        actions.style.cssText = 'width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px;';
+
+        const makeLink = (url, label, primary) => {
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = label;
+            link.style.cssText = `display:block;padding:15px 18px;border-radius:10px;text-decoration:none;font:600 14px "JetBrains Mono",monospace;background:${primary ? '#229ED9' : '#f2f2f2'};color:${primary ? '#fff' : '#111'};`;
+            return link;
+        };
+
+        actions.appendChild(makeLink(data.botLink, '1. Activate through Telegram bot', true));
+        actions.appendChild(makeLink(data.groupLink, '2. Join your Telegram group', false));
+
+        const note = document.createElement('p');
+        note.textContent = 'Please complete both steps to access your student services.';
+        note.style.cssText = 'font:400 11px "JetBrains Mono",monospace;color:#888;margin-top:18px;';
+
+        loadingOverlay.append(title, message, actions, note);
+    }
+
     submitBtn.addEventListener('click', async () => {
-        // Check if form is valid (button turns green in index.html)
-        if (!submitBtn.classList.contains('active')) {
+        if (submitBtn.disabled) return;
+
+        const payload = {
+            fullName: fullName.value.trim(),
+            telegramUsername: telegramUsername.value.trim(),
+            dob: dob.value.trim(),
+            wilaya: wilaya.value,
+            shaba: shaba.value,
+            isNizami: Boolean(nizami.checked),
+            schoolName: schoolName.value.trim()
+        };
+
+        const valid =
+            payload.fullName &&
+            payload.telegramUsername &&
+            /^\d{4}-\d{2}-\d{2}$/.test(payload.dob) &&
+            payload.wilaya &&
+            payload.shaba &&
+            (!payload.isNizami || payload.schoolName);
+
+        if (!valid) {
             submitBtn.classList.add('shake');
-            setTimeout(() => submitBtn.classList.remove('shake'), 500);
             return;
         }
 
-        // Gather new form data
-        const formData = {
-            fullName: document.getElementById('fullName').value.trim(),
-            telegramUsername: document.getElementById('telegramUsername').value.trim(),
-            dob: document.getElementById('dob').value.trim(),
-            wilaya: document.getElementById('wilaya').value,
-            shaba: document.getElementById('shaba').value,
-            isNizami: document.getElementById('nizami').checked,
-            schoolName: document.getElementById('schoolName').value.trim() || 'N/A (حر)'
-        };
-
-        // Final fallback validation
-        if (!formData.fullName || !formData.telegramUsername || !formData.dob || !formData.wilaya || !formData.shaba) {
-            alert("Please fill out all required fields correctly."); return;
+        const parsedDate = new Date(`${payload.dob}T00:00:00`);
+        if (
+            Number.isNaN(parsedDate.getTime()) ||
+            parsedDate.toISOString().slice(0, 10) !== payload.dob ||
+            parsedDate > new Date()
+        ) {
+            submitBtn.classList.add('shake');
+            alert('Please enter a valid date of birth in YYYY-MM-DD format.');
+            return;
         }
 
-        const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-        if (!dateRegex.test(formData.dob)) {
-            alert("Please enter Date of Birth in YYYY-MM-DD format."); return;
-        }
-
-        // Show full-screen loading animation
-        loadingOverlay.classList.add('active');
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Processing...';
+        submitBtn.textContent = 'Registering...';
+        loadingOverlay.innerHTML = `
+            <div class="loader-bubbles"><span></span><span></span><span></span></div>
+            <div class="loader-text">Saving your registration...</div>
+        `;
+        loadingOverlay.classList.add('active');
 
         try {
-            const response = await fetch('https://registration-page-9888765.onrender.com/api/create-checkout', {
+            const response = await fetch(`${API_BASE}/api/register`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(formData)
+                body: JSON.stringify(payload)
             });
+            const data = await response.json().catch(() => ({}));
 
-            const data = await response.json();
-
-            if (response.ok && data.checkoutUrl) {
-                // Redirect to Chargily payment page
-                window.location.href = data.checkoutUrl;
-            } else {
-                const errMsg = data.error 
-                    ? (typeof data.error === 'string' ? data.error : JSON.stringify(data.error))
-                    : ('Server returned status ' + response.status);
-                console.error("Payment Error:", errMsg);
-                await logToTelegram('❌ PAYMENT CHECKOUT FAILED\nName: ' + formData.fullName + '\nTelegram: ' + formData.telegramUsername + '\nError: ' + errMsg);
-                alert("Error: " + errMsg);
-                
-                // Hide loading and reset button if failed
-                loadingOverlay.classList.remove('active');
-                submitBtn.disabled = false;
-                submitBtn.textContent = 'Proceed to Payment';
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || `Registration failed (HTTP ${response.status}).`);
             }
+            if (!data.botLink || !data.groupLink) {
+                throw new Error('Registration was saved, but Telegram links were not returned. Please contact support.');
+            }
+
+            showSuccess(data);
         } catch (error) {
-            console.error("Payment Error:", error);
-            const errMsg = error.message || 'Network error - please check your connection';
-            await logToTelegram('❌ PAYMENT CHECKOUT FAILED\nName: ' + formData.fullName + '\nTelegram: ' + formData.telegramUsername + '\nError: ' + errMsg);
-            alert("Error: " + errMsg);
-            
-            // Hide loading and reset button if failed
-            loadingOverlay.classList.remove('active');
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Proceed to Payment';
+            await logError(error.message);
+            showFailure(error.message);
         }
     });
 });
