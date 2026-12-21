@@ -6,6 +6,7 @@ const cronJobs = [];
 
 const { initializeDB, readDB, withDB } = require('./db');
 const { withRetry }                    = require('./retry');
+const WRITING_TOPICS = require('./writing-topics.js');
 
 const bot          = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
 
@@ -394,16 +395,9 @@ bot.on('callback_query', async (query) => {
     if (data === 'setwrit_group_scientific' || data === 'setwrit_group_literature') {
         const group = data === 'setwrit_group_scientific' ? 'scientific' : 'literature';
         
-        // Full list of topics with their groups
-        const allTopics = [
-            { id: 'WE1_LIT', title: 'Above the Law', group: 'literature' },
-            { id: 'WE2_MOD', title: 'Modern Civilization Threats', group: 'scientific' },
-            { id: 'WE3_ANC', title: 'Collapse of Ancient Civilizations', group: 'literature' },
-            { id: 'WE4_ISL', title: 'Islamic Golden Age', group: 'literature' }
-        ];
-
-        // Filter topics to ONLY show the ones matching the selected group
-        const filteredTopics = allTopics.filter(t => t.group === group);
+        // Read the complete topic list from the shared writing-topics.js file.
+        const filteredTopics = Object.values(WRITING_TOPICS)
+            .filter(topic => topic.group === group);
 
         const buttons = filteredTopics.map(t => ([{
             text: t.title,
@@ -435,20 +429,23 @@ bot.on('callback_query', async (query) => {
         return;
     }
 
-        if (data.startsWith('setwrit_choose_')) {
-        const parts = data.replace('setwrit_choose_', '');
-        const group = parts.startsWith('scientific') ? 'scientific' : 'literature';
-        const topicId = parts.replace(`${group}_`, '');
+    if (data.startsWith('setwrit_choose_')) {
+        const match = data.match(/^setwrit_choose_(scientific|literature)_(.+)$/);
+        if (!match) {
+            await bot.answerCallbackQuery(query.id, { text: 'Invalid writing topic selection.' });
+            return;
+        }
 
-        // Full list of topics to find the correct title
-        const allTopics = [
-            { id: 'WE1_LIT', title: 'Above the Law', group: 'literature' },
-            { id: 'WE2_MOD', title: 'Modern Civilization Threats', group: 'scientific' },
-            { id: 'WE3_ANC', title: 'Collapse of Ancient Civilizations', group: 'literature' },
-            { id: 'WE4_ISL', title: 'Islamic Golden Age', group: 'literature' }
-        ];
-        const topic = allTopics.find(t => t.id === topicId);
-        const topicTitle = topic ? topic.title : 'Writing Expression';
+        const group = match[1];
+        const topicId = match[2];
+        const topic = WRITING_TOPICS[topicId];
+
+        if (!topic || topic.group !== group) {
+            await bot.answerCallbackQuery(query.id, { text: 'Writing topic not found in this group.' });
+            return;
+        }
+
+        const topicTitle = topic.title;
 
         await withDB(db => {
             if (!db.activeWriting) db.activeWriting = { scientific: null, literature: null };
@@ -458,13 +455,14 @@ bot.on('callback_query', async (query) => {
             if (!db.activeTests) db.activeTests = { scientific: null, literature: null };
             db.activeTests[group] = null;
         });
+
         await bot.editMessageText(`✅ Writing topic *${topicTitle}* is now active for the *${group}* group.`, {
             chat_id: chatId, message_id: query.message.message_id, parse_mode: 'Markdown'
         });
         await bot.answerCallbackQuery(query.id, { text: 'Writing assigned!' });
         return;
     }
-    // ==========================================
+
     // RELEASE CORRECTED ESSAYS HANDLER (PDF VERSION)
     // ==========================================
     if (data.startsWith('setwrit_release_')) {
