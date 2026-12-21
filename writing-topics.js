@@ -29,6 +29,7 @@ const WRITING_TOPICS = {
 
   "WE1_LIT": {
     id: "WE1_LIT",
+    group: "literature",
     title: "Writing Expression",
     topic: "Some people are more likely to feel above the law because they are rich. They lie, steal, cheat and engage in other unethical behaviours because their money makes them feel untouchable. Write an opinion article of about 80 to 120 words for the local newspaper to denounce those people and suggest what you can do to become a good citizen.",
     bullets: [
@@ -41,6 +42,7 @@ const WRITING_TOPICS = {
 
   "WE2_MOD": {
     id: "WE2_MOD",
+    group: "scientific",
     title: "Writing Expression",
     topic: "All ancient civilizations rose, fell and then vanished because of wars, internal and external conflicts, epidemics, etc. How about our modern civilization? What, in your opinion, threatens the world today? Use the following notes to write a composition of about 100 to 120 words (Illustrate with examples):",
     bullets: [
@@ -55,6 +57,7 @@ const WRITING_TOPICS = {
 
   "WE3_ANC": {
     id: "WE3_ANC",
+    group: "literature",
     title: "Writing Expression",
     topic: "Write an expository article explaining the causes of the collapse of ancient civilizations. The following notes may help you:",
     bullets: [
@@ -67,6 +70,7 @@ const WRITING_TOPICS = {
 
   "WE4_ISL": {
     id: "WE4_ISL",
+    group: "literature",
     title: "Writing Expression",
     topic: "The growth of Islam in the past sparked a golden age of scientific discovery. Using the following notes, write a composition of about 80 to 100 words on the great achievements made by the Islamic civilization in different fields.",
     bullets: [
@@ -78,6 +82,7 @@ const WRITING_TOPICS = {
 
   "WE5_PLA": {
     id: "WE5_PLA",
+    group: "scientific",
     title: "Writing Expression",
     topic: "Nowadays, many students copy and paste content from social media and other websites without mentioning the original source. You have noticed that some of your classmates do this regularly. Write an opinion article of about 80 to 120 words for your school magazine to raise their awareness about the bad effects of plagiarism among students. Make the best use of the following notes:",
     bullets: [
@@ -89,6 +94,7 @@ const WRITING_TOPICS = {
 
   "WE6_INT": {
     id: "WE6_INT",
+    group: "scientific",
     title: "Writing Expression",
     topic: "With the widespread use of the internet, many people get deceived by scammers. As a member of an anti-fraud agency, write an article of about 80 to 120 words for a local newspaper to suggest measures to raise people’s awareness and make them alert to stay safe. Make the best use of the following notes:",
     bullets: [
@@ -101,6 +107,7 @@ const WRITING_TOPICS = {
 
   "WE7_CHL": {
     id: "WE7_CHL",
+    group: "scientific",
     title: "Writing Expression",
     topic: "Child labor is a violation of children’s rights. Write a composition of about 80 to 120 words in which you make suggestions about how to protect children from different abuses and eradicate child labor. The following notes may help:",
     bullets: [
@@ -113,6 +120,7 @@ const WRITING_TOPICS = {
 
   "WE8_SOC": {
     id: "WE8_SOC",
+    group: "scientific",
     title: "Writing Expression",
     topic: "There are companies whose only concern is making profits. Being a successful businessman, you are invited to attend a conference and deliver a speech of about 80 to 120 words on the benefits of a company to be socially responsible. Use the following cues:",
     bullets: [
@@ -124,6 +132,7 @@ const WRITING_TOPICS = {
 
   "WE9_TAX": {
     id: "WE9_TAX",
+    group: "scientific",
     title: "Writing Expression",
     topic: "You are a student who has recently learned about tax evasion in social studies class. Your classmates are curious about the topic, but they do not have a clear understanding of it and its consequences. Write a presentation of about 80 to 120 words in which you inform your classmates about tax evasion and its effects. Make the best use of the following notes:",
     bullets: [
@@ -135,6 +144,7 @@ const WRITING_TOPICS = {
 
   "WE10_CYB": {
     id: "WE10_CYB",
+    group: "scientific",
     title: "Writing Expression",
     topic: "Imagine you were appointed Director of Computing Network Security in your country. Write a speech of about 120 words for a press conference in which you talk about the measures you would take to fight cyber criminality (computer crimes). The following notes may help:",
     bullets: [
@@ -148,6 +158,7 @@ const WRITING_TOPICS = {
 
   "WE11_NEP": {
     id: "WE11_NEP",
+    group: "scientific",
     title: "Nepotism",
     topic: "The issue with nepotism is that it can destroy a positive work environment and demoralize employees. A leader must confront it as soon as possible and its elimination from the workplace is crucial. There are several ways to get rid of it. Use the following notes to write a composition of about 80 to 120 words on how to avoid nepotism:",
     bullets: [
@@ -159,6 +170,7 @@ const WRITING_TOPICS = {
 
   "WE12_SMG": {
     id: "WE12_SMG",
+    group: "scientific",
     title: "Smuggling",
     topic: "In a message on Facebook, one of your friends told you that he or she intends to leave the country on board a small boat with the help of a smuggler in order to look for a better life in Europe. Write a paragraph talking about people smuggling and advising your friend not to take the risk. You can use these notes:",
     bullets: [
@@ -171,6 +183,7 @@ const WRITING_TOPICS = {
 
   "WE13_CNT": {
     id: "WE13_CNT",
+    group: "scientific",
     title: "Counterfeiting",
     topic: "Some consumers don’t hesitate to buy counterfeit products even though they know well that it is illegal and can have harmful effects. Write an article of about 80 to 100 words about the reasons that make them buy these kinds of products. The following notes may help you:",
     bullets: [
@@ -183,6 +196,7 @@ const WRITING_TOPICS = {
 
   "WE14_ETH": {
     id: "WE14_ETH",
+    group: "scientific",
     title: "Unethical behaviors of companies",
     topic: "Our environment and society are being threatened by irresponsible companies in the present time which can lead to harmful effects on community and environment. Write a public statement through which you denounce the unethical behaviors of those companies and suggest solutions to end this problem. Use the following notes:",
     bullets: [
@@ -194,6 +208,7 @@ const WRITING_TOPICS = {
 
   "WE15_COR": {
     id: "WE15_COR",
+    group: "scientific",
     title: "the disadvantages of corrupt practices",
     topic: "Smuggling, bribery and embezzlement are all kinds of corruption. Imagine you are organizing a campaign against corruption. Using the following notes, write a short speech in which you state the disadvantages of corrupt practices and suggest solutions to eradicate this crime:",
     bullets: [
@@ -206,6 +221,7 @@ const WRITING_TOPICS = {
 
   "WE16_ADS": {
     id: "WE16_ADS",
+    group: "scientific",
     title: "The impacts of advertisements",
     topic: "You feel you are a victim of advertising. Write an article of about 80 to 100 words for your school magazine denouncing the impacts ads have on your lifestyle. Make the best use of the following notes:",
     bullets: [
@@ -218,6 +234,7 @@ const WRITING_TOPICS = {
 
   "WE17_BUS": {
     id: "WE17_BUS",
+    group: "scientific",
     title: "Advice for a successful business",
     topic: "You are a successful businessman. Your friend wants to practice business. Which pieces of advice do you give him in order to succeed in business? The following notes may help you:",
     bullets: [
@@ -230,6 +247,7 @@ const WRITING_TOPICS = {
 
   "WE18_FTC": {
     id: "WE18_FTC",
+    group: "scientific",
     title: "how to fight counterfeiting",
     topic: "Using the following notes to write a composition on how to fight counterfeiting:",
     bullets: [
@@ -243,6 +261,7 @@ const WRITING_TOPICS = {
 
   "WE19_HTF": {
     id: "WE19_HTF",
+    group: "scientific",
     title: "Human trafficking",
     topic: "In your neighborhood, a child was kidnapped by traffickers who removed his / her organs to sell them at high prices inside and outside the country. You were deeply affected and you decided to react. Write an article of about 80 to 120 words for the local newspaper to denounce such a dirty business and suggest measures to eradicate it. Make the use of the following notes:",
     bullets: [
@@ -255,6 +274,7 @@ const WRITING_TOPICS = {
 
   "WE20_PIR": {
     id: "WE20_PIR",
+    group: "scientific",
     title: "Piracy",
     topic: "Piracy has become a real issue that affects the cultural and intellectual fields mainly. Being an artist yourself, you have realized that you creations are being pirated. Write an article of about 80 to 120 words for a local newspaper to denounce such an unethical act and suggest measures to fight this malpractice. Make the best use of the following notes:",
     bullets: [
@@ -267,6 +287,7 @@ const WRITING_TOPICS = {
 
   "WE21_HTF2": {
     id: "WE21_HTF2",
+    group: "scientific",
     title: "Human trafficking 2",
     topic: "According to the latest statistics initiated by the organization “United Against Human Trafficking” (UAHT), tens of thousands of people become victims of human traffickers each year, which is considered unethical. As a member of a humanitarian association, write an article of about 80 to 120 words for a local newspaper to urge public authorities to take appropriate measures to combat this crime. Make the best use of the following notes:",
     bullets: [
@@ -278,6 +299,7 @@ const WRITING_TOPICS = {
 
   "WE22_DCP": {
     id: "WE22_DCP",
+    group: "scientific",
     title: "Denouncing corrupt people",
     topic: "Some people are more likely to feel above the law because they are rich. They lie, steal, cheat and engage in other unethical behaviours because their money makes them feel untouchable. Write an opinion article of about 80 to 120 words for the local newspaper to denounce those people and suggest what you can do to become a good citizen. Make the best use of the following notes:",
     bullets: [
@@ -290,6 +312,7 @@ const WRITING_TOPICS = {
 
   "WE23_MLD": {
     id: "WE23_MLD",
+    group: "scientific",
     title: "Money laundering",
     topic: "Money laundering is a serious threat to the development of the country and its financial system. Write an article of about 80 to 120 words to your local newspaper to sensitize citizens about the dangers of this unethical practice on the country’s economy. The following notes may help you:",
     bullets: [
@@ -302,6 +325,7 @@ const WRITING_TOPICS = {
 
   "WE24_CHJ": {
     id: "WE24_CHJ",
+    group: "scientific",
     title: "Cheating and judgement",
     topic: "We sometimes let ourselves get away with cheating that we would blame in others for. We tend to judge unethical behaviours in others but not in ourselves. Write an article of about 80 to 120 words for your school magazine in which you raise awareness about the topic. Make the best use of the following notes:",
     bullets: [
@@ -314,6 +338,7 @@ const WRITING_TOPICS = {
 
   "WE25_EST": {
     id: "WE25_EST",
+    group: "scientific",
     title: "Ethical standards in teaching",
     topic: "Ethical standards are an important dimension in all the professions among them teaching. Write a composition of about 80 words in which you explain what are the ethics that should be applied at schools by teachers. The following notes may help you:",
     bullets: [
@@ -325,6 +350,7 @@ const WRITING_TOPICS = {
 
   "WE26_PFX": {
     id: "WE26_PFX",
+    group: "scientific",
     title: "Price fixing",
     topic: "In the battle against price fixing, vigilance and collaboration are paramount. As a conscious citizen, write an expository article of about 80 to 120 words to sensitise consumers about how to fight this mal-practice. Make the best use of the following notes:",
     bullets: [
@@ -338,6 +364,7 @@ const WRITING_TOPICS = {
 
   "WE27_ADS": {
     id: "WE27_ADS",
+    group: "scientific",
     title: "Your opinion about ads",
     topic: "Some people argue that advertising is beneficial for consumers while others say the opposite. Write an article telling your opinion",
     bullets: []
@@ -345,6 +372,7 @@ const WRITING_TOPICS = {
 
   "WE28_CRF": {
     id: "WE28_CRF",
+    group: "scientific",
     title: "Corruption forms",
     topic: "In your class, many students keep relating unethical behaviors and corruption to business only. Therefore, you have decided to enlighten them. Write a public statement of about 80 to 120 words to sensitize your fellow classmates about the other forms of corruption in which ordinary citizens may be involved in. Make the best use of the following notes:",
     bullets: [
@@ -357,6 +385,7 @@ const WRITING_TOPICS = {
 
   "WE29_SAU": {
     id: "WE29_SAU",
+    group: "scientific",
     title: "Social auditing",
     topic: "Social auditing is one of the best tools to improve a company’s productivity and reputation. Use the following notes to write a composition of about 70-80 words in which you state the benefits of social auditing:",
     bullets: [
@@ -370,6 +399,7 @@ const WRITING_TOPICS = {
 
   "WE30_IPR": {
     id: "WE30_IPR",
+    group: "scientific",
     title: "Intellectual property",
     topic: "Write a paragraph of about 10 lines on the following topic: “How can intellectual property theft be fought?” Use the following notes:",
     bullets: [
@@ -382,6 +412,7 @@ const WRITING_TOPICS = {
 
   "WE31_CRF2": {
     id: "WE31_CRF2",
+    group: "scientific",
     title: "Corruption forms",
     topic: "Most people think that corruption is limited to bribery. However, this latter takes many other forms. Write an article of about 80 to 100 words to your school magazine to inform your schoolmates about the different unethical practices. The following notes may help you:",
     bullets: [
@@ -397,6 +428,7 @@ const WRITING_TOPICS = {
 
   "WE32_COL": {
     id: "WE32_COL",
+    group: "literature",
     title: "The causes of the collapse",
     topic: "Using the following notes, write a composition article explaining the causes of the collapse of ancient civilizations:",
     bullets: [
@@ -410,6 +442,7 @@ const WRITING_TOPICS = {
 
   "WE33_ARC": {
     id: "WE33_ARC",
+    group: "literature",
     title: "the importance of archaeological sites",
     topic: "Archaeological sites are considered as a medium between the past and the present since they reveal to us how our ancestors used to live and make us know more about the secret of ancient civilizations. As a student who is interested in archaeology, write a speech of about 120 to 150 words to your facebook followers in which you mention the importance of archaeological sites and say what should be done to protect them from destruction. The following notes may help you:",
     bullets: [
@@ -423,6 +456,7 @@ const WRITING_TOPICS = {
 
   "WE34_ROM": {
     id: "WE34_ROM",
+    group: "literature",
     title: "the Roman ruins in Algeria",
     topic: "Your friend wants to visit Algeria and he asks for information about the Roman ruins in Algeria. Use the following notes to write an email to your friend about Tipaza:",
     bullets: [
@@ -437,6 +471,7 @@ const WRITING_TOPICS = {
 
   "WE35_RIV": {
     id: "WE35_RIV",
+    group: "literature",
     title: "The importance of rivers",
     topic: "Most of the ancient civilizations rose near rivers like ancient Egyptians, Mesopotamia and Indus Valley civilization. As a student who is interested in the study of ancient societies, write a newspaper article of about 120 to 150 words in which you mention the importance of rivers that helped these civilizations flourish by giving examples. Make the best use of the following notes:",
     bullets: [
@@ -448,6 +483,7 @@ const WRITING_TOPICS = {
 
   "WE36_PHS": {
     id: "WE36_PHS",
+    group: "literature",
     title: "preserving historical sites in Algeria",
     topic: "Algeria is rich in historical and archaeological sites. Unfortunately, most of them are exposed to decay and degradation. Write a newspaper article of about 120 to 150 words to urge the authorities to value this cultural heritage and take practical measures to protect it. Make the best use of the following notes:",
     bullets: [
@@ -461,6 +497,7 @@ const WRITING_TOPICS = {
 
   "WE37_PRC": {
     id: "WE37_PRC",
+    group: "scientific",
     title: "Preserving our civilization",
     topic: "Most of the ancient civilizations fell mostly because of wars, droughts and natural disasters and our modern civilization is facing more challenges that can lead to its collapse. As a member of Greenpeace organization in your country, write a public statement of about 80 to 120 words to convince decision makers worldwide to take action to preserve our civilization. Make the best use of the following notes:",
     bullets: [
@@ -472,6 +509,7 @@ const WRITING_TOPICS = {
 
   "WE38_CMC": {
     id: "WE38_CMC",
+    group: "scientific",
     title: "The collapse of our modern civilization",
     topic: "All ancient civilizations rose, fell and then vanished because of wars, internal and external conflicts, epidemics, etc. How about our modern civilization? What, in your opinion, threatens the world today? Use the following notes to write a composition of about 100 to 120 words (Illustrate with examples):",
     bullets: [
@@ -486,6 +524,7 @@ const WRITING_TOPICS = {
 
   "WE39_EGY": {
     id: "WE39_EGY",
+    group: "literature",
     title: "The Egyptian civilization",
     topic: "You recently visited the Pyramids as part of an exchange programme between The ministry of national education and that of Egypt. Your teacher asked you to prepare a report on your visit to share with your schoolmates. Write an article of about 80 to 120 words to your school magazine to tell about the rise and achievements of the ancient Egyptian civilization. The following notes may help you:",
     bullets: [
@@ -499,6 +538,7 @@ const WRITING_TOPICS = {
 
   "WE40_CON": {
     id: "WE40_CON",
+    group: "literature",
     title: "Contributions of ancient civilization",
     topic: "Many students mistakenly believe that ancient civilizations made no contributions to modern societies. Use the following ideas to write an article of about 80 to 120 words, in which you explain and shed light on those contributions to your fellow students. The following notes may help you:",
     bullets: [
@@ -511,6 +551,7 @@ const WRITING_TOPICS = {
 
   "WE41_ISL": {
     id: "WE41_ISL",
+    group: "literature",
     title: "The Islamic civilization",
     topic: "In your class, many pupils were not able to talk about the Islamic civilization. Therefore, your teacher asked you to write an article of about 80 to 100 words to inform your classmates about its achievements and contributions to humanity. The following notes may help you:",
     bullets: [
@@ -524,6 +565,7 @@ const WRITING_TOPICS = {
 
   "WE42_ARC": {
     id: "WE42_ARC",
+    group: "literature",
     title: "Archaeological site",
     topic: "While studying about ancient civilizations, your school organized a trip to an archaeological site in your region. Write an article of about 70 to 80 words for your school magazine in which you describe the site. You can use the following notes:",
     bullets: [
