@@ -358,11 +358,20 @@ app.get('/api/get-assigned-test', async (req, res) => {
                     });
                 }
 
+                // Send the complete topic from the backend. The student page must
+                // not depend on a second, potentially cached copy of writing-topics.js.
                 return res.json({
                     valid: true,
                     type: 'writing',
-                    topicId: activeWriting[group].id,
-                    group
+                    topicId: assignedTopicId,
+                    group,
+                    topic: {
+                        id: assignedTopic.id,
+                        group: assignedTopic.group,
+                        title: assignedTopic.title,
+                        topic: assignedTopic.topic,
+                        bullets: Array.isArray(assignedTopic.bullets) ? assignedTopic.bullets : []
+                    }
                 });
             }
         }
