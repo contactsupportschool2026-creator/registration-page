@@ -6,21 +6,57 @@ const cronJobs = [];
 
 const { initializeDB, readDB, withDB } = require('./db');
 const { withRetry }                    = require('./retry');
+// SINGLE SOURCE OF TRUTH for writing topics. server.js copies this same
+// file to the site root at startup so the Student Hub loads the exact
+// same list the bot uses — the two sides can never drift apart again.
 const WRITING_TOPICS = require('./writing-topics.js');
 
-const bot          = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
+const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
+
+// ==========================================================
+// CRASH PROTECTION
+// Every async listener registered below is wrapped so that a
+// Telegram API error (button too old, rate limit, network
+// hiccup...) is LOGGED instead of crashing the whole process.
+// Before this, any single failed editMessageText could kill
+// the bot until the next redeploy — which is why commands
+// "randomly" stopped working.
+// ==========================================================
+function safeAsync(fn) {
+    return async (...args) => {
+        try {
+            return await fn(...args);
+        } catch (err) {
+            console.error('❌ [bot] Handler error:', (err && err.stack) || err);
+            return null;
+        }
+    };
+}
+const rawOnText = bot.onText.bind(bot);
+bot.onText = (regexp, callback) => rawOnText(regexp, safeAsync(callback));
+const rawOn = bot.on.bind(bot);
+bot.on = (event, callback) => rawOn(event, safeAsync(callback));
+
+process.on('unhandledRejection', (reason) => {
+    console.error('❌ [bot] Unhandled promise rejection (bot kept alive):', reason);
+});
+process.on('uncaughtException', (err) => {
+    console.error('❌ [bot] Uncaught exception (bot kept alive):', (err && err.stack) || err);
+});
 
 bot.on('polling_error', (error) => {
-    console.log('[bot] Telegram polling error:', error.code, error.message);
+    if (error && error.code === 409) {
+        console.error('❌ [bot] 409 Conflict: ANOTHER process is already polling with this bot token. Run the bot in only ONE place (the Render web service). Stop any second service running `node bot.js`.');
+    } else {
+        console.log('[bot] Telegram polling error:', error.code, error.message);
+    }
 });
 const SUPPORT_TEXT = `\n\n_For any issues, contact support: @${process.env.TELEGRAM_SUPPORT_USERNAME}_`;
 
-try {
-    initializeDB();
-} catch (err) {
-    console.error('❌ Bot: Failed to initialize database:', err.message);
-    return;    
-}
+// If the database cannot be initialized we must NOT silently continue:
+// the error propagates to server.js which logs it clearly. A half-loaded
+// bot that pretends to work is worse than a visible failure.
+initializeDB();
 
 function isAdmin(chatId) {
     const ids = (process.env.TELEGRAM_ADMIN_CHAT_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -71,11 +107,14 @@ async function createRenewalLink(student) {
     );
 
     await withDB(db => {
-        const idx = db.findIndex(s => s.chatId && s.chatId.toString() === student.chatId.toString());
+        // db is an OBJECT ({ students: [...] }), not an array.
+        // (The old code called db.findIndex() which crashed /sendlink
+        // and the daily renewal cron with "db.findIndex is not a function".)
+        const idx = db.students.findIndex(s => s.chatId && s.chatId.toString() === student.chatId.toString());
         if (idx !== -1) {
-            db[idx].renewalInvoiceId   = res.data.id;
-            db[idx].status            = 'pending';
-            db[idx].linkSentTimestamp = new Date().toISOString();
+            db.students[idx].renewalInvoiceId   = res.data.id;
+            db.students[idx].status            = 'pending';
+            db.students[idx].linkSentTimestamp = new Date().toISOString();
         }
     });
 
@@ -117,9 +156,13 @@ bot.on('message', async (msg) => {
 
 bot.on('new_chat_members', async (msg) => {
     const chatId = msg.chat.id.toString();
-    const groupChatId = process.env.TELEGRAM_GROUP_CHAT_ID;
+    // Link members joining EITHER class group (scientific or literature).
+    const knownGroups = [
+        process.env.TELEGRAM_GROUP_CHAT_ID,
+        process.env.TELEGRAM_LITERATURE_GROUP_CHAT_ID
+    ].filter(Boolean);
 
-    if (chatId !== groupChatId) return;
+    if (!knownGroups.includes(chatId)) return;
 
     for (const newMember of msg.new_chat_members) {
         if (newMember.is_bot) continue;
@@ -169,6 +212,15 @@ bot.onText(/\/start (.+)/, async (msg, match) => {
     } catch (error) {
         console.error('❌ [/start] Error:', error.message);
     }
+});
+
+bot.onText(/^\/start$/, async (msg) => {
+    const chatId = msg.chat.id;
+    // Admins have their own command flow — no greeting needed for them.
+    if (isAdmin(chatId)) return;
+    // Students clicking the bot directly (without a personal link)
+    // used to get total silence — tell them what to do instead.
+    await safeSend(chatId, `👋 Welcome!\n\nIf you are a new student, please register on our website first. You will then receive a personal activation link for this bot.${SUPPORT_TEXT}`, { parse_mode: 'Markdown' });
 });
 
 const pendingSearches = new Set();
@@ -254,6 +306,11 @@ bot.on('callback_query', async (query) => {
     const data = query.data || '';
 
     if (!data.startsWith('settest_')) return; // ignore other callbacks
+
+    // After every restart the admin must normally send a message first to
+    // become "verified". Auto-verify on button click so buttons never
+    // silently stop working after a redeploy.
+    if (isAdmin(chatId) && !isVerified(chatId)) verifiedSessions.add(chatId);
 
     if (!isAuthorized(query.message.chat.id)) {
         await bot.answerCallbackQuery(query.id, { text: 'Not authorized' });
@@ -354,6 +411,14 @@ bot.on('callback_query', async (query) => {
     }
 });
 
+// Human-readable label for a writing topic button: id + the first words
+// of the prompt. (Almost every topic was labelled "Writing Expression",
+// which made the 30+ buttons impossible to tell apart.)
+function topicLabel(t) {
+    const snippet = String(t.topic || '').trim().split(/\s+/).slice(0, 7).join(' ');
+    return `${t.id} · ${snippet}...`;
+}
+
 // ==========================================
 // ADMIN COMMAND: /setwritingexpression
 // ==========================================
@@ -381,6 +446,9 @@ bot.on('callback_query', async (query) => {
     const data = query.data;
     if (!data || !data.startsWith('setwrit_')) return;
 
+    // Auto-verify the admin on button click (see settest handler).
+    if (isAdmin(chatId) && !isVerified(chatId)) verifiedSessions.add(chatId);
+
     if (!isAuthorized(query.message.chat.id)) {
         await bot.answerCallbackQuery(query.id, { text: 'Not authorized' });
         return;
@@ -400,7 +468,7 @@ bot.on('callback_query', async (query) => {
             .filter(topic => topic.group === group);
 
         const buttons = filteredTopics.map(t => ([{
-            text: t.title,
+            text: topicLabel(t),
             callback_data: `setwrit_choose_${group}_${t.id}`
         }]));
         
@@ -456,7 +524,7 @@ bot.on('callback_query', async (query) => {
             db.activeTests[group] = null;
         });
 
-        await bot.editMessageText(`✅ Writing topic *${topicTitle}* is now active for the *${group}* group.`, {
+        await bot.editMessageText(`✅ Writing topic is now active for the *${group}* group:\n\n${String(topic.topic || topicTitle).slice(0, 200)}...`, {
             chat_id: chatId, message_id: query.message.message_id, parse_mode: 'Markdown'
         });
         await bot.answerCallbackQuery(query.id, { text: 'Writing assigned!' });
@@ -487,6 +555,7 @@ bot.on('callback_query', async (query) => {
 
             const { generateEssayPDF } = require('./pdf');
             
+
             for (const essay of gradedEssays) {
                 const pdfBuffer = await generateEssayPDF(essay);
                 await bot.sendDocument(chatId, pdfBuffer, {
@@ -627,7 +696,7 @@ async function handleExportQuery(chatId, text) {
         const q = text.toLowerCase();
         const results = students.filter(s => (s.fullName && s.fullName.toLowerCase().includes(q)) || (s.invoiceId && s.invoiceId.toLowerCase().includes(q)));
 
-        if (results.length === 0) return safeSend(chatId, `🔍 No students found matching "*${text}*".`, { parse_mode: 'Markdown' });
+        if (results.length === 0) return safeSend(chatId, `🔍 No students found matching "*${text}*."`, { parse_mode: 'Markdown' });
         if (results.length > 1) {
             let msg = `🔍 *${results.length} students found for "${text}":*\n\n`;
             results.forEach((s, i) => msg += `*${i + 1}.* ${s.fullName} — \`${s.invoiceId}\`\n`);
@@ -652,6 +721,14 @@ bot.on('callback_query', async (query) => {
     const chatId = query.message.chat.id.toString();
     const data = query.data;
     if (!data) return;
+
+    // Auto-verify the admin on button click (see settest handler),
+    // and reject everyone else (buttons only ever appear in admin DMs).
+    if (isAdmin(chatId) && !isVerified(chatId)) verifiedSessions.add(chatId);
+    if (!isAuthorized(chatId)) {
+        await bot.answerCallbackQuery(query.id, { text: 'Not authorized' });
+        return;
+    }
 
     // Export All
     if (data === 'exportall') {
@@ -928,7 +1005,7 @@ bot.onText(/^\/addquiz$/, async (msg) => {
 bot.onText(/\/help/, async (msg) => {
     const chatId = msg.chat.id;
     if (!isAuthorized(chatId)) return;
-    const helpMessage = `🤖 *Admin Commands*\n\n*📋 View & Export*\n\`/search\` — Search students\n\`/exportpdf\` — Export to PDF\n\n*✏️ Manage Students*\n\`/updatestatus\` — Change status\n\`/delete\` — Delete student\n\`/addquiz\` — Record quiz score (reply to msg)\n\`/setscore\` — Set score (0-100)\n\`/settest\` — Set active test for Scientific/Literature\n\`/sendlink <id>\` — Send renewal link\n\`/extend\` — Add days to subscription`;
+    const helpMessage = `🤖 *Admin Commands*\n\n*📋 View & Export*\n\`/search\` — Search students\n\`/exportpdf\` — Export to PDF\n\n*✏️ Manage Students*\n\`/updatestatus\` — Change status\n\`/delete\` — Delete student\n\`/addquiz\` — Record quiz score (reply to msg)\n\`/setscore\` — Set score (0-100)\n\`/sendlink <id>\` — Send renewal link\n\`/extend\` — Add days to subscription\n\n*📚 Tests & Writing*\n\`/settest\` — Set active Reading test (Scientific/Literature)\n\`/setwritingexpression\` — Set active Writing topic / release corrected PDFs`;
     await safeSend(chatId, helpMessage, { parse_mode: 'Markdown' });
 });
 
