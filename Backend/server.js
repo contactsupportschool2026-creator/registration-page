@@ -3,14 +3,47 @@ const cors    = require('cors');
 const axios   = require('axios');
 const crypto  = require('crypto');
 const path    = require('path');
+const fs      = require('fs');
 require('dotenv').config();
 
 const { initializeDB, readDB, withDB } = require('./db');
 const { withRetry }                    = require('./retry');
+// Same file the Telegram bot uses — one single source of truth.
+const WRITING_TOPICS = require('./writing-topics.js');
 
 const app = express();
 
+// Block direct web access to the backend folder — database.json lives
+// there and contains private student data (names, DOB, usernames).
+app.use('/Backend', (req, res) => res.status(403).json({ error: 'Forbidden' }));
+
+// Make the SHARED writing topics file available to the Student Hub.
+// unified-test.html loads /writing-topics.js from the site root; the
+// canonical copy lives here in Backend/ and is copied to the root at
+// every startup, so the website and the bot can never drift apart.
+try {
+    fs.copyFileSync(
+        path.join(__dirname, 'writing-topics.js'),
+        path.join(__dirname, '..', 'writing-topics.js')
+    );
+    console.log('[startup] writing-topics.js copied to the site root.');
+} catch (e) {
+    console.error('[startup] Could not copy writing-topics.js to the root:', e.message);
+    // Not fatal: /api/get-assigned-test also returns the full topic.
+}
+
 app.use(cors());
+
+// Always revalidate HTML/JS/CSS so students never run a stale page after
+// a deploy (fixes the "works for me but not for the students" class of
+// bugs caused by browser caching).
+app.use((req, res, next) => {
+    if (req.path === '/' || /\.(?:html|js|css)$/i.test(req.path)) {
+        res.set('Cache-Control', 'no-cache');
+    }
+    next();
+});
+
 app.use(express.static(path.join(__dirname, '..')));
 
 initializeDB();
@@ -75,8 +108,13 @@ app.post('/api/log-error', express.json(), async (req, res) => {
     }
 });
 
-// JSON middleware for API routes
-app.use(express.json());
+// JSON middleware for API routes.
+// `verify` keeps a copy of the RAW body so the Chargily webhook can check
+// its HMAC signature (the signature is computed over the raw bytes, not
+// the re-serialized JSON).
+app.use(express.json({
+    verify: (req, res, buf) => { req.rawBody = buf ? buf.toString('utf8') : ''; }
+}));
 
 // Check Username
 app.get('/api/check-username', async (req, res) => {
@@ -187,8 +225,11 @@ app.get('/api/get-assigned-test', async (req, res) => {
             }
 
             if (activeWriting[group]) {
-                const alreadySubmitted = submittedEssays[group].some(
-                    e => e.username === student.username
+                // Case-insensitive comparison so typing the username with
+                // different capital letters cannot bypass this check.
+                const alreadySubmitted = (submittedEssays[group] || []).some(
+                    e => e.username && student.username &&
+                         e.username.toLowerCase().replace(/^@+/, '') === student.username.toLowerCase().replace(/^@+/, '')
                 );
 
                 if (alreadySubmitted) {
@@ -199,11 +240,23 @@ app.get('/api/get-assigned-test', async (req, res) => {
                     });
                 }
 
+                // Send the FULL topic content so the Student Hub can
+                // display it even if the shared writing-topics.js script
+                // fails to load for any reason.
+                const topicData = WRITING_TOPICS[activeWriting[group].id] || null;
+
                 return res.json({
                     valid: true,
                     type: 'writing',
                     topicId: activeWriting[group].id,
-                    group
+                    group,
+                    topic: topicData ? {
+                        id: topicData.id || activeWriting[group].id,
+                        title: topicData.title || 'Writing Expression',
+                        topic: topicData.topic || '',
+                        bullets: Array.isArray(topicData.bullets) ? topicData.bullets : [],
+                        group
+                    } : null
                 });
             }
         }
@@ -249,18 +302,39 @@ app.post('/api/submit-essay', async (req, res) => {
             return res.status(400).json({ success: false });
         }
 
+        // Resolve the CANONICAL registered username (case-insensitive) so
+        // essays are always stored under the same name the teacher sees,
+        // and so the "already submitted" check cannot be bypassed by
+        // typing the username with different capital letters.
+        let canonicalUsername = String(username).trim();
+        let alreadySubmitted = false;
+
         await withDB(db => {
             if (!db.submittedEssays) {
-                db.submittedEssays = {};
+                db.submittedEssays = { scientific: [], literature: [] };
             }
 
             if (!Array.isArray(db.submittedEssays[group])) {
                 db.submittedEssays[group] = [];
             }
 
+            const cleanKey = canonicalUsername.toLowerCase().replace(/^@+/, '');
+            const student = (db.students || []).find(s =>
+                s.username && s.username.toLowerCase().replace(/^@+/, '') === cleanKey
+            );
+            if (student) canonicalUsername = student.username;
+
+            // Idempotency: if this student already submitted this topic,
+            // do not save a second copy (double-click protection).
+            alreadySubmitted = db.submittedEssays[group].some(e =>
+                e.username && e.username.toLowerCase().replace(/^@+/, '') === cleanKey &&
+                e.topicId === topicId
+            );
+            if (alreadySubmitted) return;
+
             db.submittedEssays[group].push({
                 id: Date.now().toString(),
-                username,
+                username: canonicalUsername,
                 topicId,
                 content
             });
@@ -270,7 +344,9 @@ app.post('/api/submit-essay', async (req, res) => {
             );
         });
 
-        return res.json({ success: true });
+        // Report success either way so the student sees the confirmation
+        // screen instead of an error after a double-click.
+        return res.json({ success: true, duplicate: alreadySubmitted });
 
     } catch (error) {
         console.error('[API /submit-essay] Error:', error.message);
@@ -494,7 +570,12 @@ app.post('/api/register', async (req, res) => {
             console.error('[registration] Group invite link is missing for:', cleanShaba);
             return res.status(503).json({ success: false, error: 'The class group link is not configured yet. Please contact support.' });
         }
-        if (!isNizamiValue && !String(schoolName || '').trim()) {
+        // School name is required ONLY for Nizami (formal school) students —
+        // the form hides the field entirely for non-Nizami students.
+        // (This condition was previously INVERTED, which rejected every
+        // non-Nizami registration with "Please enter your school name." —
+        // the main reason the registration flow was broken.)
+        if (isNizamiValue && !String(schoolName || '').trim()) {
             return res.status(400).json({ success: false, error: 'Please enter your school name.' });
         }
 
@@ -541,6 +622,143 @@ app.post('/api/register', async (req, res) => {
         return res.status(500).json({ success: false, error: 'Registration could not be completed. Please try again.' });
     }
 });
+
+// ==========================================================
+// CHARGILY WEBHOOK (renewal payments)
+// ----------------------------------------------------------
+// createRenewalLink() (bot /sendlink + expiry cron) creates a
+// Chargily checkout with webhook_url pointing here. Without
+// this endpoint, paid renewals were NEVER confirmed and the
+// hourly cron eventually KICKED students who had actually paid.
+// ==========================================================
+app.post('/api/webhook/chargily', async (req, res) => {
+    try {
+        const signature = req.headers['signature'] || '';
+
+        if (!process.env.CHARGILY_SECRET_KEY_2) {
+            console.error('[webhook/chargily] CHARGILY_SECRET_KEY_2 is not configured.');
+            return res.status(503).json({ success: false });
+        }
+        if (!signature || !verifyChargilySignature(req.rawBody || '', signature)) {
+            return res.status(401).json({ success: false });
+        }
+
+        const event    = req.body && req.body.event;
+        const checkout = (req.body && req.body.data) || {};
+        const checkoutId = checkout.id;
+
+        if (event !== 'checkout.paid' || !checkoutId) {
+            return res.json({ success: true, ignored: event || 'unknown' });
+        }
+        if (!lockInvoice(checkoutId)) {
+            // Already being processed (webhook re-delivery) — idempotent.
+            return res.json({ success: true, duplicate: true });
+        }
+
+        try {
+            let renewed = null;
+            let wasKicked = false;
+
+            await withDB(db => {
+                const s = (db.students || []).find(x =>
+                    x.renewalInvoiceId === checkoutId || x.invoiceId === checkoutId
+                );
+                if (!s) return;
+                wasKicked = s.status === 'kicked';
+                if (s.status === 'paid') return; // already active — nothing to do
+
+                const now  = new Date();
+                const base = (s.subscriptionEndDate && new Date(s.subscriptionEndDate) > now)
+                    ? new Date(s.subscriptionEndDate)
+                    : now;
+                base.setDate(base.getDate() + 30);
+
+                s.status                = 'paid';
+                s.subscriptionEndDate   = base.toISOString();
+                s.warnedTimestamp       = null;
+                s.linkSentTimestamp     = null;
+                s.renewalCount          = (s.renewalCount || 0) + 1;
+
+                renewed = { fullName: s.fullName, chatId: s.chatId, end: base.toISOString().split('T')[0] };
+            });
+
+            if (renewed) {
+                console.log(`[webhook/chargily] Renewal confirmed for ${renewed.fullName} (until ${renewed.end}).`);
+
+                if (renewed.chatId) {
+                    await telegramNotify(
+                        `✅ Payment received! Your subscription has been renewed until <b>${renewed.end}</b>.`,
+                        renewed.chatId,
+                        'HTML'
+                    );
+                }
+
+                let adminNote = `💰 Renewal paid: ${renewed.fullName} (active until ${renewed.end}).`;
+                if (wasKicked) {
+                    adminNote += `\n⚠️ This student had been removed from the group — please re-add them manually.`;
+                }
+                await telegramNotify(adminNote);
+            }
+        } finally {
+            unlockInvoice(checkoutId);
+        }
+
+        return res.json({ success: true });
+
+    } catch (error) {
+        console.error('[webhook/chargily] Error:', error.message);
+        return res.status(500).json({ success: false });
+    }
+});
+
+// ==========================================================
+// PAYMENT CONFIRMATION POLLING (payment.html)
+// payment.html polls this after the student is redirected
+// back from the Chargily checkout page.
+// ==========================================================
+app.get('/api/check-payment/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+        const db = await readDB();
+
+        const student = (db.students || []).find(s =>
+            s.renewalInvoiceId === id || s.invoiceId === id
+        );
+
+        if (!student || student.status !== 'paid') {
+            return res.json({ success: false });
+        }
+
+        const scientificShabas = [
+            'sciences expérimentales', 'mathématiques', 'technique mathématiques',
+            'technique sciences expérimentales', 'informatique', 'maths', 'math',
+            'science', 'sciences'
+        ];
+        const shaba = (student.shaba || '').toLowerCase();
+        const groupLink = scientificShabas.includes(shaba)
+            ? process.env.TELEGRAM_GROUP_LINK
+            : process.env.TELEGRAM_LITERATURE_GROUP_LINK;
+
+        const botLink = process.env.TELEGRAM_BOT_USERNAME
+            ? `https://t.me/${String(process.env.TELEGRAM_BOT_USERNAME).replace(/^@/, '')}?start=${student.invoiceId}`
+            : null;
+
+        return res.json({ success: true, botLink, groupLink });
+
+    } catch (error) {
+        console.error('[api/check-payment] Error:', error.message);
+        return res.status(500).json({ success: false });
+    }
+});
+
+// ==========================================================
+// COMPATIBILITY ENDPOINT
+// The teacher panel fires this after grading the last essay.
+// The real Telegram notification is already sent by
+// /api/submit-essay-grade (when the queue empties), so this
+// endpoint just acknowledges the call.
+// ==========================================================
+app.post('/api/notify-group-grades', (req, res) => res.json({ success: true }));
 
 // Global JSON error handler
 app.use((err, req, res, next) => {
