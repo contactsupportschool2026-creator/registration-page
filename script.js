@@ -33,6 +33,19 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (_) {}
     }
 
+    // Fetch with a timeout: on free hosting the server can take up to a
+    // minute to wake up — without a timeout the loading screen used to
+    // spin forever and students thought registration was broken.
+    async function fetchWithTimeout(url, options = {}, ms = 45000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ms);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     function showFailure(message) {
         loadingOverlay.innerHTML = '';
         const title = document.createElement('div');
@@ -149,7 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
         loadingOverlay.classList.add('active');
 
         try {
-            const response = await fetch(`${API_BASE}/api/register`, {
+            const response = await fetchWithTimeout(`${API_BASE}/api/register`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -165,8 +178,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             showSuccess(data);
         } catch (error) {
-            await logError(error.message);
-            showFailure(error.message);
+            const isTimeout = error && error.name === 'AbortError';
+            const message = isTimeout
+                ? 'The server is waking up (free hosting). Please go back and press Register again in a few seconds.'
+                : error.message;
+            await logError(message);
+            showFailure(message);
         }
     });
 });
