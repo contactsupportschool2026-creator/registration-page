@@ -6,6 +6,7 @@ const path    = require('path');
 require('dotenv').config();
 
 const { initializeDB, readDB, withDB } = require('./db');
+const { withRetry }                    = require('./retry');
 
 const app = express();
 
@@ -38,6 +39,25 @@ function telegramNotify(text, chatId = null, parseMode = 'HTML') {
     });
 }
 
+const processingInvoices = new Set();
+
+function lockInvoice(id) {
+    if (processingInvoices.has(id)) return false;
+    processingInvoices.add(id);
+    return true;
+}
+
+function unlockInvoice(id) {
+    processingInvoices.delete(id);
+}
+
+function verifyChargilySignature(rawBody, signature) {
+    return crypto
+        .createHmac('sha256', process.env.CHARGILY_SECRET_KEY_2)
+        .update(rawBody)
+        .digest('hex') === signature;
+}
+
 // Error logging
 app.post('/api/log-error', express.json(), async (req, res) => {
     try {
@@ -55,7 +75,7 @@ app.post('/api/log-error', express.json(), async (req, res) => {
     }
 });
 
-// JSON middleware for the remaining API routes
+// JSON middleware for API routes
 app.use(express.json());
 
 // Check Username
@@ -430,7 +450,7 @@ app.post('/api/send-quiz-result', async (req, res) => {
     }
 });
 
-// Direct registration (no payment provider)
+// Direct, FREE student registration. No payment provider is called.
 app.post('/api/register', async (req, res) => {
     try {
         const {
@@ -440,136 +460,85 @@ app.post('/api/register', async (req, res) => {
             wilaya,
             shaba,
             isNizami,
-            schoolName
+            nizami,
+            schoolName,
+            email
         } = req.body || {};
 
-        const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
-        const rawUsername = typeof telegramUsername === 'string' ? telegramUsername.trim() : '';
-        const usernameBody = rawUsername.replace(/^@/, '');
-        const formattedUsername = usernameBody ? '@' + usernameBody : '';
-        const cleanDob = typeof dob === 'string' ? dob.trim() : '';
-        const cleanWilaya = typeof wilaya === 'string' ? wilaya.trim() : '';
-        const cleanShaba = typeof shaba === 'string' ? shaba.trim() : '';
-        const cleanSchoolName = typeof schoolName === 'string' ? schoolName.trim() : '';
-
-        if (!cleanName || !formattedUsername || !cleanDob || !cleanWilaya || !cleanShaba) {
+        if (!fullName || !telegramUsername || !dob || !wilaya || !shaba) {
             return res.status(400).json({ success: false, error: 'Please complete all required fields.' });
         }
 
-        if (!/^[A-Za-z0-9_]{5,32}$/.test(usernameBody)) {
-            return res.status(400).json({ success: false, error: 'Enter a valid Telegram username.' });
-        }
+        const formattedUsername = '@' + String(telegramUsername).trim().replace(/^@+/, '');
+        const usernameKey = formattedUsername.toLowerCase();
+        const cleanName = String(fullName).trim();
+        const cleanShaba = String(shaba).trim();
+        const isNizamiValue = typeof isNizami === 'boolean'
+            ? isNizami
+            : (typeof nizami === 'boolean' ? nizami : String(isNizami ?? nizami ?? '').toLowerCase() === 'true');
 
-        // Validate the exact YYYY-MM-DD date, including real calendar dates.
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
-            return res.status(400).json({ success: false, error: 'Date of birth must use YYYY-MM-DD.' });
-        }
-        const dobDate = new Date(cleanDob + 'T00:00:00Z');
-        if (Number.isNaN(dobDate.getTime()) || dobDate.toISOString().slice(0, 10) !== cleanDob || dobDate > new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z')) {
-            return res.status(400).json({ success: false, error: 'Enter a valid date of birth that is not in the future.' });
-        }
-
-        const allowedShabas = new Set([
-            'sciences expérimentales',
-            'mathématiques',
-            'technique mathématiques',
-            'technique sciences expérimentales',
-            'informatique',
-            'gestion et économie',
-            'lettres et philosophie',
-            'langues étrangères'
-        ]);
-        if (!allowedShabas.has(cleanShaba.toLocaleLowerCase('fr'))) {
-            return res.status(400).json({ success: false, error: 'Please select a valid school stream.' });
-        }
-
-        if (typeof isNizami !== 'boolean') {
-            return res.status(400).json({ success: false, error: 'Invalid school type.' });
-        }
-        if (isNizami && !cleanSchoolName) {
-            return res.status(400).json({ success: false, error: 'School name is required for a regular student.' });
-        }
-
-        const botUsername = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '').trim();
-        const scientificShabas = new Set([
+        const scientificShabas = [
             'sciences expérimentales', 'mathématiques', 'technique mathématiques',
-            'technique sciences expérimentales', 'informatique', 'maths', 'math', 'science', 'sciences'
-        ]);
-        const group = scientificShabas.has(cleanShaba.toLocaleLowerCase('fr')) ? 'scientific' : 'literature';
-        const groupLink = group === 'scientific'
+            'technique sciences expérimentales', 'informatique', 'maths', 'math',
+            'science', 'sciences'
+        ];
+        const groupLink = scientificShabas.includes(cleanShaba.toLowerCase())
             ? process.env.TELEGRAM_GROUP_LINK
             : process.env.TELEGRAM_LITERATURE_GROUP_LINK;
 
-        if (!botUsername || !groupLink) {
-            console.error(`[register] Missing Telegram configuration for ${group} registration.`);
-            return res.status(503).json({
-                success: false,
-                error: 'Registration is temporarily unavailable. Please contact support.'
-            });
+        if (!process.env.TELEGRAM_BOT_USERNAME) {
+            console.error('[registration] TELEGRAM_BOT_USERNAME is missing.');
+            return res.status(503).json({ success: false, error: 'Registration is temporarily unavailable. Please contact support.' });
+        }
+        if (!groupLink) {
+            console.error('[registration] Group invite link is missing for:', cleanShaba);
+            return res.status(503).json({ success: false, error: 'The class group link is not configured yet. Please contact support.' });
+        }
+        if (!isNizamiValue && !String(schoolName || '').trim()) {
+            return res.status(400).json({ success: false, error: 'Please enter your school name.' });
         }
 
-        const registrationToken = crypto.randomBytes(24).toString('hex');
-        const now = new Date().toISOString();
-        const studentData = {
-            fullName: cleanName,
-            username: formattedUsername,
-            dob: cleanDob,
-            wilaya: cleanWilaya,
-            shaba: cleanShaba,
-            isNizami,
-            schoolName: isNizami ? cleanSchoolName : '',
-            status: 'active',
-            subscriptionStartDate: now,
-            subscriptionEndDate: null,
-            chatId: null,
-            invoiceId: registrationToken,
-            warnedTimestamp: null,
-            linkSentTimestamp: null,
-            renewalCount: 0
-        };
-
+        const registrationToken = require('crypto').randomBytes(24).toString('hex');
         let duplicate = false;
         await withDB(db => {
             if (!Array.isArray(db.students)) db.students = [];
-            duplicate = db.students.some(student =>
-                student.username && student.username.toLowerCase().replace(/^@/, '') === usernameBody.toLowerCase()
+            duplicate = db.students.some(s =>
+                String(s.username || '').toLowerCase().replace(/^@+/, '') === usernameKey.replace(/^@+/, '')
             );
-            if (!duplicate) db.students.push(studentData);
+            if (duplicate) return;
+            db.students.push({
+                fullName: cleanName,
+                email: String(email || '').trim(),
+                username: formattedUsername,
+                dob: String(dob),
+                wilaya: String(wilaya).trim(),
+                shaba: cleanShaba,
+                isNizami: isNizamiValue,
+                schoolName: String(schoolName || '').trim(),
+                status: 'paid',
+                subscriptionStartDate: new Date().toISOString(),
+                subscriptionEndDate: null,
+                chatId: null,
+                invoiceId: registrationToken,
+                warnedTimestamp: null,
+                linkSentTimestamp: null,
+                renewalCount: 0
+            });
         });
 
         if (duplicate) {
-            return res.status(409).json({
-                success: false,
-                error: 'This Telegram username is already registered.'
-            });
+            return res.status(409).json({ success: false, error: 'This Telegram username is already registered.' });
         }
 
-        const botLink = `https://t.me/${botUsername}?start=${registrationToken}`;
-        const escapeHtml = value => String(value || '').replace(/[&<>"']/g, ch => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        }[ch]));
-
+        const botLink = `https://t.me/${String(process.env.TELEGRAM_BOT_USERNAME).replace(/^@/, '')}?start=${registrationToken}`;
         await telegramNotify(
-            `🆕 <b>New Student Registration</b>\n\n` +
-            `<b>Name:</b> ${escapeHtml(cleanName)}\n` +
-            `<b>Telegram:</b> ${escapeHtml(formattedUsername)}\n` +
-            `<b>Wilaya:</b> ${escapeHtml(cleanWilaya)}\n` +
-            `<b>Stream:</b> ${escapeHtml(cleanShaba)}\n` +
-            `<b>Group:</b> ${group}\n` +
-            `<b>Status:</b> Active (direct registration)`
+            `🆕 New FREE Registration\n\nName: ${cleanName}\nTelegram: ${formattedUsername}\nWilaya: ${wilaya}\nShaba: ${cleanShaba}`
         );
 
-        return res.status(201).json({
-            success: true,
-            botLink,
-            groupLink
-        });
+        return res.status(201).json({ success: true, botLink, groupLink });
     } catch (error) {
-        console.error('Registration Error:', error.message);
-        return res.status(500).json({
-            success: false,
-            error: 'Registration could not be completed. Please try again or contact support.'
-        });
+        console.error('[registration] Registration failed:', error.message);
+        return res.status(500).json({ success: false, error: 'Registration could not be completed. Please try again.' });
     }
 });
 
@@ -589,9 +558,14 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
-// This process serves the website and registration API only.
-// Telegram polling is intentionally NOT started here. Run bot.js
-// in exactly one dedicated process/service to avoid Telegram 409 conflicts.
 app.listen(PORT, () => {
     console.log('Registration server running on port ' + PORT);
+    try {
+        // The bot is started exactly once inside this same Render process.
+        // Do not run `node bot.js` as a second process/service with this token.
+        require('./bot');
+        console.log('[startup] Telegram bot module loaded.');
+    } catch (error) {
+        console.error('[startup] Telegram bot failed to start:', error.stack || error.message);
+    }
 });

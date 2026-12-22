@@ -6,19 +6,7 @@ const cronJobs = [];
 
 const { initializeDB, readDB, withDB } = require('./db');
 const { withRetry }                    = require('./retry');
-let WRITING_TOPICS;
-try {
-    WRITING_TOPICS = require('./writing-topics.js');
-} catch (error) {
-    if (error.code !== 'MODULE_NOT_FOUND') throw error;
-    WRITING_TOPICS = require('../writing-topics.js');
-}
-
-const writingTopicEntries = Object.entries(WRITING_TOPICS || {});
-if (!writingTopicEntries.length || writingTopicEntries.some(([key, topic]) => !topic || topic.id !== key || !['scientific', 'literature'].includes(topic.group))) {
-    throw new Error('writing-topics.js is invalid: every topic must have a matching id and a scientific/literature group.');
-}
-console.log(`[bot] Loaded ${writingTopicEntries.length} writing topics (${writingTopicEntries.filter(([, t]) => t.group === 'scientific').length} scientific, ${writingTopicEntries.filter(([, t]) => t.group === 'literature').length} literature).`);
+const WRITING_TOPICS = require('./writing-topics.js');
 
 const bot          = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
 
@@ -411,17 +399,8 @@ bot.on('callback_query', async (query) => {
         const filteredTopics = Object.values(WRITING_TOPICS)
             .filter(topic => topic.group === group);
 
-        if (filteredTopics.length === 0) {
-            await bot.editMessageText(`⚠️ No writing topics are configured for ${group}. Check writing-topics.js.`, {
-                chat_id: chatId, message_id: query.message.message_id
-            });
-            await bot.answerCallbackQuery(query.id, { text: 'No topics are configured for this group.' });
-            return;
-        }
-
-        // Include the unique ID because every topic currently shares the same display title.
         const buttons = filteredTopics.map(t => ([{
-            text: `${t.id} — ${t.title}`,
+            text: t.title,
             callback_data: `setwrit_choose_${group}_${t.id}`
         }]));
         
@@ -461,8 +440,7 @@ bot.on('callback_query', async (query) => {
         const topicId = match[2];
         const topic = WRITING_TOPICS[topicId];
 
-        if (!topic || topic.id !== topicId || topic.group !== group) {
-            console.error(`[bot] Refused invalid writing topic assignment: id=${topicId}, group=${group}`);
+        if (!topic || topic.group !== group) {
             await bot.answerCallbackQuery(query.id, { text: 'Writing topic not found in this group.' });
             return;
         }

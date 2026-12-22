@@ -9,12 +9,15 @@ const LOCK_TTL_MS = 30_000;
 
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const GITHUB_REPO  = process.env.GITHUB_REPO || 'contactsupportschool2026-creator/registration-page';
+const GITHUB_DB_PATH = (process.env.GITHUB_DB_PATH || 'Backend/database.json').replace(/^\/+/, '');
+const GITHUB_HEADERS = { Authorization: `Bearer ${GITHUB_TOKEN || ''}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 
 let syncPromise = Promise.resolve();
+let githubSyncDisabled = false;
 
 function syncToGitHub() {
     syncPromise = syncPromise.then(async () => {
-        if (!GITHUB_TOKEN) return;
+        if (!GITHUB_TOKEN || githubSyncDisabled) return;
         try {
             const axios   = require('axios');
             const content = fs.readFileSync(DB_PATH, 'utf-8');
@@ -22,11 +25,13 @@ function syncToGitHub() {
             let sha = null;
             try {
                 const res = await axios.get(
-                    `https://api.github.com/repos/${GITHUB_REPO}/contents/Backend/database.json`,
-                    { headers: { Authorization: `Token ${GITHUB_TOKEN}`, Accept: 'application/vnd.github.v3+json' } }
+                    `https://api.github.com/repos/${GITHUB_REPO}/contents/${GITHUB_DB_PATH}`,
+                    { headers: GITHUB_HEADERS, timeout: 15000 }
                 );
                 sha = res.data.sha;
-            } catch (_) {}
+            } catch (readError) {
+                if (readError.response && readError.response.status !== 404) throw readError;
+            }
 
             const body = {
                 message: 'data: sync database',
@@ -36,13 +41,19 @@ function syncToGitHub() {
             if (sha) body.sha = sha;
 
             await axios.put(
-                `https://api.github.com/repos/${GITHUB_REPO}/contents/Backend/database.json`,
+                `https://api.github.com/repos/${GITHUB_REPO}/contents/${GITHUB_DB_PATH}`,
                 body,
-                { headers: { Authorization: `Token ${GITHUB_TOKEN}`, Accept: 'application/vnd.github.v3+json' } }
+                { headers: GITHUB_HEADERS, timeout: 15000 }
             );
             console.log('[db] Synced to GitHub');
         } catch (e) {
-            console.error('[db] GitHub sync failed:', e.message);
+            const status = e.response ? e.response.status : 'network';
+            if (status === 401 || status === 403) {
+                githubSyncDisabled = true;
+                console.error(`[db] GitHub sync authentication/permission failed (HTTP ${status}). Check GITHUB_TOKEN permissions and repository access. Sync paused for this process; local database remains saved.`);
+            } else {
+                console.error(`[db] GitHub sync failed (HTTP ${status}):`, e.message);
+            }
         }
     });
     return syncPromise;
