@@ -338,7 +338,10 @@ app.get('/api/get-assigned-test', async (req, res) => {
                 const assignedTopicId = String(activeWriting[group].id || '');
                 const assignedTopic = WRITING_TOPICS[assignedTopicId];
 
-                if (!assignedTopic || assignedTopic.id !== assignedTopicId || assignedTopic.group !== group) {
+                // Only require that the topic ID exists. Do not reject when the
+                // topic's native group label differs from the student group —
+                // the teacher explicitly assigned this topic to this group slot.
+                if (!assignedTopic || !assignedTopic.topic) {
                     console.error(`[API /get-assigned-test] Invalid active writing assignment: id=${assignedTopicId}, group=${group}`);
                     return res.status(409).json({
                         valid: false,
