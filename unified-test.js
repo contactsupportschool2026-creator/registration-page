@@ -498,9 +498,23 @@ async function handleStart() {
 
     if (data.type === 'writing') {
       const assignedTopicId = String(data.topicId || '');
-      currentWriting = ALL_WRITING_TOPICS[assignedTopicId] || null;
       currentGroup = data.group;
-      if (!currentWriting || currentWriting.id !== assignedTopicId || currentWriting.group !== currentGroup) {
+
+      // Prefer the complete topic returned by the backend. This avoids a
+      // false "Writing topic not found" when the browser has a stale or
+      // different cached writing-topics.js file.
+      const topicFromServer = data.topic && typeof data.topic === 'object'
+        ? data.topic
+        : null;
+      currentWriting = topicFromServer || ALL_WRITING_TOPICS[assignedTopicId] || null;
+
+      if (
+        !currentWriting ||
+        String(currentWriting.id || '') !== assignedTopicId ||
+        currentWriting.group !== currentGroup ||
+        typeof currentWriting.topic !== 'string' ||
+        !Array.isArray(currentWriting.bullets)
+      ) {
         currentWriting = null;
         statusMessage.style.display = "block";
         statusMessage.textContent = "Writing topic not found.";
