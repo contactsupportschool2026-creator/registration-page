@@ -500,9 +500,9 @@ async function handleStart() {
       const assignedTopicId = String(data.topicId || '');
       currentGroup = data.group;
 
-      // Prefer the complete topic returned by the backend. This avoids a
-      // false "Writing topic not found" when the browser has a stale or
-      // different cached writing-topics.js file.
+      // Prefer the complete topic returned by the backend.
+      // Do NOT reject based on topic.group vs student group —
+      // the teacher already assigned this topic to this group.
       const topicFromServer = data.topic && typeof data.topic === 'object'
         ? data.topic
         : null;
@@ -510,10 +510,7 @@ async function handleStart() {
 
       if (
         !currentWriting ||
-        String(currentWriting.id || '') !== assignedTopicId ||
-        currentWriting.group !== currentGroup ||
-        typeof currentWriting.topic !== 'string' ||
-        !Array.isArray(currentWriting.bullets)
+        typeof currentWriting.topic !== 'string'
       ) {
         currentWriting = null;
         statusMessage.style.display = "block";
@@ -522,6 +519,12 @@ async function handleStart() {
         startBtn.textContent = "Continue";
         return;
       }
+
+      // Normalize missing fields so the writing screen never crashes
+      if (!currentWriting.id) currentWriting.id = assignedTopicId;
+      if (!currentWriting.group) currentWriting.group = currentGroup;
+      if (!Array.isArray(currentWriting.bullets)) currentWriting.bullets = [];
+
       startBtn.disabled = false;
       startBtn.textContent = "Continue";
       startScreen.classList.remove("active");
