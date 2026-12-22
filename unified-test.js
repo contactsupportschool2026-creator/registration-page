@@ -497,9 +497,11 @@ async function handleStart() {
     }
 
     if (data.type === 'writing') {
-      currentWriting = ALL_WRITING_TOPICS[data.topicId];
+      const assignedTopicId = String(data.topicId || '');
+      currentWriting = ALL_WRITING_TOPICS[assignedTopicId] || null;
       currentGroup = data.group;
-      if (!currentWriting) {
+      if (!currentWriting || currentWriting.id !== assignedTopicId || currentWriting.group !== currentGroup) {
+        currentWriting = null;
         statusMessage.style.display = "block";
         statusMessage.textContent = "Writing topic not found.";
         startBtn.disabled = false;
