@@ -6,14 +6,6 @@ const path    = require('path');
 require('dotenv').config();
 
 const { initializeDB, readDB, withDB } = require('./db');
-const { withRetry }                    = require('./retry');
-let WRITING_TOPICS;
-try {
-    WRITING_TOPICS = require('./writing-topics.js');
-} catch (error) {
-    if (error.code !== 'MODULE_NOT_FOUND') throw error;
-    WRITING_TOPICS = require('../writing-topics.js');
-}
 
 const app = express();
 
@@ -21,41 +13,6 @@ app.use(cors());
 app.use(express.static(path.join(__dirname, '..')));
 
 initializeDB();
-
-// Keep student stream routing consistent with the topic groups used by the bot.
-function normalizeSchoolStream(value) {
-    return String(value || '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[’']/g, '')
-        .replace(/[^a-z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-function getStudentWritingGroup(shaba) {
-    const value = normalizeSchoolStream(shaba);
-    const scientificStreams = new Set([
-        'sciences experimentales',
-        'science experimentale',
-        'mathematiques',
-        'math',
-        'maths',
-        'technique mathematiques',
-        'technique sciences experimentales',
-        'informatique',
-        'scientific',
-        'science',
-        'sciences',
-        'experimental sciences',
-        'mathematics',
-        'technical mathematics',
-        'technical experimental sciences'
-    ]);
-    return scientificStreams.has(value) ? 'scientific' : 'literature';
-}
-
 
 function telegramNotify(text, chatId = null, parseMode = 'HTML') {
     if (!process.env.TELEGRAM_BOT_TOKEN) return Promise.resolve();
@@ -81,25 +38,6 @@ function telegramNotify(text, chatId = null, parseMode = 'HTML') {
     });
 }
 
-const processingInvoices = new Set();
-
-function lockInvoice(id) {
-    if (processingInvoices.has(id)) return false;
-    processingInvoices.add(id);
-    return true;
-}
-
-function unlockInvoice(id) {
-    processingInvoices.delete(id);
-}
-
-function verifyChargilySignature(rawBody, signature) {
-    return crypto
-        .createHmac('sha256', process.env.CHARGILY_SECRET_KEY_2)
-        .update(rawBody)
-        .digest('hex') === signature;
-}
-
 // Error logging
 app.post('/api/log-error', express.json(), async (req, res) => {
     try {
@@ -116,129 +54,6 @@ app.post('/api/log-error', express.json(), async (req, res) => {
         return res.status(200).json({ success: false });
     }
 });
-
-// Chargily Webhook
-app.post(
-    '/api/webhook/chargily',
-    express.raw({ type: 'application/json' }),
-    async (req, res) => {
-        const rawBody = req.body;
-        const signature = req.headers['signature'];
-
-        if (!signature) {
-            return res.status(401).json({ error: 'Missing signature' });
-        }
-
-        if (!verifyChargilySignature(rawBody, signature)) {
-            return res.status(401).json({ error: 'Invalid signature' });
-        }
-
-        let payload;
-
-        try {
-            payload = JSON.parse(rawBody.toString('utf-8'));
-        } catch (e) {
-            return res.status(400).json({ error: 'Invalid JSON' });
-        }
-
-        if (payload.status === 'paid') {
-            const invoiceId = payload.id;
-
-            if (!lockInvoice(invoiceId)) {
-                return res.status(200).send('OK');
-            }
-
-            try {
-                const snapshot = await withDB(db => {
-                    if (!db.students) db.students = [];
-
-                    const idx = db.students.findIndex(s =>
-                        s.invoiceId === invoiceId ||
-                        s.renewalInvoiceId === invoiceId ||
-                        (
-                            s.paymentHistory &&
-                            s.paymentHistory.some(p => p.invoiceId === invoiceId)
-                        )
-                    );
-
-                    if (
-                        idx !== -1 &&
-                        (
-                            db.students[idx].status === 'pending' ||
-                            db.students[idx].status === 'paid'
-                        )
-                    ) {
-                        const now = new Date();
-                        const exp = new Date(now);
-
-                        exp.setDate(exp.getDate() + 30);
-
-                        db.students[idx].status = 'paid';
-
-                        if (!db.students[idx].subscriptionStartDate) {
-                            db.students[idx].subscriptionStartDate = now.toISOString();
-                        }
-
-                        db.students[idx].subscriptionEndDate = exp.toISOString();
-
-                        db.students[idx].renewalCount =
-                            (db.students[idx].renewalCount || 0) + 1;
-
-                        if (!db.students[idx].paymentHistory) {
-                            db.students[idx].paymentHistory = [];
-                        }
-
-                        db.students[idx].paymentHistory.push({
-                            date: now.toISOString(),
-                            amount: 2000,
-                            currency: 'DZD',
-                            invoiceId: db.students[idx].invoiceId,
-                            renewalNumber: db.students[idx].renewalCount
-                        });
-
-                        return { ...db.students[idx] };
-                    }
-
-                    return null;
-                });
-
-                if (snapshot) {
-                    const s = snapshot;
-
-                    const newExpiry = s.subscriptionEndDate
-                        ? s.subscriptionEndDate.split('T')[0]
-                        : 'N/A';
-
-                    const msg =
-                        `🟢 *دفعة جديدة ناجحة!*\n\n` +
-                        `🥇 **الإسم:** ${s.fullName}\n` +
-                        `📧 **البريد:** ${s.email}\n` +
-                        `📅 **تاريخ الميلاد:** ${s.dob}\n` +
-                        `🏙️ **الولاية:** ${s.wilaya}\n` +
-                        `📚 **الشعبة:** ${s.shaba}\n` +
-                        `🏫 **نوعية التعليم:** ${s.isNizami ? 'نظامي' : 'حر'}\n` +
-                        `🏫 **اسم الثانوية:** ${s.schoolName}\n\n` +
-                        `💎 **الحالة:** مدفوع (2000 دج)\n` +
-                        `⏳ **الاشتراك حتى:** ${newExpiry}\n` +
-                        `🔁 **عدد التجديدات:** ${s.renewalCount}`;
-
-                    const sup =
-                        `\n\n_For any issues, contact: @${process.env.TELEGRAM_SUPPORT_USERNAME}_`;
-
-                    await telegramNotify(msg + sup);
-                }
-
-            } catch (error) {
-                console.error('Webhook Error:', error.message);
-
-            } finally {
-                unlockInvoice(invoiceId);
-            }
-        }
-
-        return res.status(200).send('OK');
-    }
-);
 
 // JSON middleware for the remaining API routes
 app.use(express.json());
@@ -296,9 +111,10 @@ app.get('/api/get-assigned-test', async (req, res) => {
         const activeTests = db.activeTests || {};
         const activeWriting = db.activeWriting || {};
 
-        const submittedEssays = db.submittedEssays || {};
-        if (!Array.isArray(submittedEssays.scientific)) submittedEssays.scientific = [];
-        if (!Array.isArray(submittedEssays.literature)) submittedEssays.literature = [];
+        const submittedEssays = db.submittedEssays || {
+            scientific: [],
+            literature: []
+        };
 
         const student = students.find(s =>
             s.username &&
@@ -312,7 +128,23 @@ app.get('/api/get-assigned-test', async (req, res) => {
             });
         }
 
-        const group = getStudentWritingGroup(student.shaba);
+        const scientificShabas = [
+            'sciences expérimentales',
+            'mathématiques',
+            'technique mathématiques',
+            'technique sciences expérimentales',
+            'informatique',
+            'maths',
+            'math',
+            'science',
+            'sciences'
+        ];
+
+        const shaba = (student.shaba || '').toLowerCase();
+
+        const group = scientificShabas.includes(shaba)
+            ? 'scientific'
+            : 'literature';
 
         if (activeTests[group]) {
             return res.json({
@@ -335,20 +167,6 @@ app.get('/api/get-assigned-test', async (req, res) => {
             }
 
             if (activeWriting[group]) {
-                const assignedTopicId = String(activeWriting[group].id || '');
-                const assignedTopic = WRITING_TOPICS[assignedTopicId];
-
-                // Only require that the topic ID exists. Do not reject when the
-                // topic's native group label differs from the student group —
-                // the teacher explicitly assigned this topic to this group slot.
-                if (!assignedTopic || !assignedTopic.topic) {
-                    console.error(`[API /get-assigned-test] Invalid active writing assignment: id=${assignedTopicId}, group=${group}`);
-                    return res.status(409).json({
-                        valid: false,
-                        message: 'The assigned writing topic is unavailable. Please contact your teacher.'
-                    });
-                }
-
                 const alreadySubmitted = submittedEssays[group].some(
                     e => e.username === student.username
                 );
@@ -361,20 +179,11 @@ app.get('/api/get-assigned-test', async (req, res) => {
                     });
                 }
 
-                // Send the complete topic from the backend. The student page must
-                // not depend on a second, potentially cached copy of writing-topics.js.
                 return res.json({
                     valid: true,
                     type: 'writing',
-                    topicId: assignedTopicId,
-                    group,
-                    topic: {
-                        id: assignedTopic.id,
-                        group: assignedTopic.group,
-                        title: assignedTopic.title,
-                        topic: assignedTopic.topic,
-                        bullets: Array.isArray(assignedTopic.bullets) ? assignedTopic.bullets : []
-                    }
+                    topicId: activeWriting[group].id,
+                    group
                 });
             }
         }
@@ -621,225 +430,145 @@ app.post('/api/send-quiz-result', async (req, res) => {
     }
 });
 
-// Create Chargily Checkout
-app.post('/api/create-checkout', async (req, res) => {
-
-    // Declared outside try so catch can access these values.
-    const {
-        fullName,
-        telegramUsername,
-        dob,
-        wilaya,
-        shaba,
-        isNizami,
-        schoolName,
-        email
-    } = req.body || {};
-
+// Direct registration (no payment provider)
+app.post('/api/register', async (req, res) => {
     try {
-        if (
-            !fullName ||
-            !telegramUsername ||
-            !dob ||
-            !wilaya ||
-            !shaba
-        ) {
-            return res.status(400).json({
-                error: 'Missing required registration fields.'
-            });
-        }
-
-        if (!process.env.CHARGILY_SECRET_KEY_2) {
-            throw new Error('Chargily secret key is missing from environment variables.');
-        }
-
-        if (!process.env.FRONTEND_URL || !process.env.BACKEND_URL) {
-            throw new Error('FRONTEND_URL or BACKEND_URL is missing from environment variables.');
-        }
-
-        let formattedUsername = telegramUsername.trim();
-
-        if (!formattedUsername.startsWith('@')) {
-            formattedUsername = '@' + formattedUsername;
-        }
-
-        const tempInvoiceId = `temp_${Date.now()}`;
-
-        const studentData = {
+        const {
             fullName,
-            email: email || 'student@example.com',
-            username: formattedUsername,
+            telegramUsername,
             dob,
             wilaya,
             shaba,
             isNizami,
-            schoolName,
-            status: 'pending',
-            subscriptionStartDate: null,
+            schoolName
+        } = req.body || {};
+
+        const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
+        const rawUsername = typeof telegramUsername === 'string' ? telegramUsername.trim() : '';
+        const usernameBody = rawUsername.replace(/^@/, '');
+        const formattedUsername = usernameBody ? '@' + usernameBody : '';
+        const cleanDob = typeof dob === 'string' ? dob.trim() : '';
+        const cleanWilaya = typeof wilaya === 'string' ? wilaya.trim() : '';
+        const cleanShaba = typeof shaba === 'string' ? shaba.trim() : '';
+        const cleanSchoolName = typeof schoolName === 'string' ? schoolName.trim() : '';
+
+        if (!cleanName || !formattedUsername || !cleanDob || !cleanWilaya || !cleanShaba) {
+            return res.status(400).json({ success: false, error: 'Please complete all required fields.' });
+        }
+
+        if (!/^[A-Za-z0-9_]{5,32}$/.test(usernameBody)) {
+            return res.status(400).json({ success: false, error: 'Enter a valid Telegram username.' });
+        }
+
+        // Validate the exact YYYY-MM-DD date, including real calendar dates.
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+            return res.status(400).json({ success: false, error: 'Date of birth must use YYYY-MM-DD.' });
+        }
+        const dobDate = new Date(cleanDob + 'T00:00:00Z');
+        if (Number.isNaN(dobDate.getTime()) || dobDate.toISOString().slice(0, 10) !== cleanDob || dobDate > new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z')) {
+            return res.status(400).json({ success: false, error: 'Enter a valid date of birth that is not in the future.' });
+        }
+
+        const allowedShabas = new Set([
+            'sciences expérimentales',
+            'mathématiques',
+            'technique mathématiques',
+            'technique sciences expérimentales',
+            'informatique',
+            'gestion et économie',
+            'lettres et philosophie',
+            'langues étrangères'
+        ]);
+        if (!allowedShabas.has(cleanShaba.toLocaleLowerCase('fr'))) {
+            return res.status(400).json({ success: false, error: 'Please select a valid school stream.' });
+        }
+
+        if (typeof isNizami !== 'boolean') {
+            return res.status(400).json({ success: false, error: 'Invalid school type.' });
+        }
+        if (isNizami && !cleanSchoolName) {
+            return res.status(400).json({ success: false, error: 'School name is required for a regular student.' });
+        }
+
+        const botUsername = (process.env.TELEGRAM_BOT_USERNAME || '').replace(/^@/, '').trim();
+        const scientificShabas = new Set([
+            'sciences expérimentales', 'mathématiques', 'technique mathématiques',
+            'technique sciences expérimentales', 'informatique', 'maths', 'math', 'science', 'sciences'
+        ]);
+        const group = scientificShabas.has(cleanShaba.toLocaleLowerCase('fr')) ? 'scientific' : 'literature';
+        const groupLink = group === 'scientific'
+            ? process.env.TELEGRAM_GROUP_LINK
+            : process.env.TELEGRAM_LITERATURE_GROUP_LINK;
+
+        if (!botUsername || !groupLink) {
+            console.error(`[register] Missing Telegram configuration for ${group} registration.`);
+            return res.status(503).json({
+                success: false,
+                error: 'Registration is temporarily unavailable. Please contact support.'
+            });
+        }
+
+        const registrationToken = crypto.randomBytes(24).toString('hex');
+        const now = new Date().toISOString();
+        const studentData = {
+            fullName: cleanName,
+            username: formattedUsername,
+            dob: cleanDob,
+            wilaya: cleanWilaya,
+            shaba: cleanShaba,
+            isNizami,
+            schoolName: isNizami ? cleanSchoolName : '',
+            status: 'active',
+            subscriptionStartDate: now,
             subscriptionEndDate: null,
             chatId: null,
-            invoiceId: tempInvoiceId,
+            invoiceId: registrationToken,
             warnedTimestamp: null,
             linkSentTimestamp: null,
             renewalCount: 0
         };
 
+        let duplicate = false;
         await withDB(db => {
-            if (!db.students) db.students = [];
-
-            const existingIdx = db.students.findIndex(
-                s => s.username === studentData.username
+            if (!Array.isArray(db.students)) db.students = [];
+            duplicate = db.students.some(student =>
+                student.username && student.username.toLowerCase().replace(/^@/, '') === usernameBody.toLowerCase()
             );
-
-            if (existingIdx !== -1) {
-                db.students[existingIdx] = {
-                    ...db.students[existingIdx],
-                    ...studentData
-                };
-            } else {
-                db.students.push(studentData);
-            }
+            if (!duplicate) db.students.push(studentData);
         });
+
+        if (duplicate) {
+            return res.status(409).json({
+                success: false,
+                error: 'This Telegram username is already registered.'
+            });
+        }
+
+        const botLink = `https://t.me/${botUsername}?start=${registrationToken}`;
+        const escapeHtml = value => String(value || '').replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
 
         await telegramNotify(
-            `🆕 New Registration\n\n` +
-            `Name: ${fullName}\n` +
-            `Telegram: ${formattedUsername}\n` +
-            `Wilaya: ${wilaya}\n` +
-            `Shaba: ${shaba}\n\n` +
-            `Status: Pending (Awaiting Payment)`
+            `🆕 <b>New Student Registration</b>\n\n` +
+            `<b>Name:</b> ${escapeHtml(cleanName)}\n` +
+            `<b>Telegram:</b> ${escapeHtml(formattedUsername)}\n` +
+            `<b>Wilaya:</b> ${escapeHtml(cleanWilaya)}\n` +
+            `<b>Stream:</b> ${escapeHtml(cleanShaba)}\n` +
+            `<b>Group:</b> ${group}\n` +
+            `<b>Status:</b> Active (direct registration)`
         );
 
-        const chargilyPayload = {
-            amount: 2000,
-            currency: 'dzd',
-            payment_method: 'edahabia',
-            success_url: process.env.FRONTEND_URL + '/payment.html',
-            webhook_endpoint: process.env.BACKEND_URL + '/api/webhook/chargily',
-            description: 'School Registration: ' + fullName,
-            metadata: {
-                full_name: fullName,
-                telegram: formattedUsername,
-                wilaya,
-                shaba
-            }
-        };
-
-        const chargilyResponse = await withRetry(
-            () => axios.post(
-                'https://pay.chargily.net/api/v2/checkouts',
-                chargilyPayload,
-                {
-                    headers: {
-                        'Authorization': 'Bearer ' + process.env.CHARGILY_SECRET_KEY_2,
-                        'Content-Type': 'application/json'
-                    },
-                    timeout: 20000
-                }
-            ),
-            { label: 'chargily:create-checkout' }
-        );
-
-        const realInvoiceId = chargilyResponse.data.id;
-        const checkoutUrl = chargilyResponse.data.checkout_url;
-
-        if (!realInvoiceId || !checkoutUrl) {
-            console.error(
-                'Unexpected Chargily response:',
-                JSON.stringify(chargilyResponse.data)
-            );
-
-            throw new Error('Chargily did not return a valid checkout ID or checkout URL.');
-        }
-
-        await withDB(db => {
-            const student = (db.students || []).find(
-                s => s.username === formattedUsername
-            );
-
-            if (student) {
-                student.invoiceId = realInvoiceId;
-            }
-        });
-
-        return res.json({
+        return res.status(201).json({
             success: true,
-            checkoutUrl
+            botLink,
+            groupLink
         });
-
     } catch (error) {
-        console.error('Checkout Error:', error.message);
-
-        let errorMsg =
-            'Failed to initiate payment. Your registration is saved, please contact support to complete payment.';
-
-        if (error.response && error.response.data) {
-            const responseData = error.response.data;
-
-            errorMsg = typeof responseData === 'string'
-                ? responseData
-                : (
-                    responseData.message ||
-                    JSON.stringify(responseData)
-                );
-        } else if (error.message) {
-            errorMsg = error.message;
-        }
-
-        try {
-            await telegramNotify(
-                `❌ CHECKOUT FAILED\n` +
-                `Student: ${fullName || 'Unknown'}\n` +
-                `Error: ${errorMsg}`
-            );
-        } catch (notifyError) {
-            console.error('Checkout notification failed:', notifyError.message);
-        }
-
-        if (!res.headersSent) {
-            return res.status(500).json({
-                success: false,
-                error: errorMsg
-            });
-        }
-    }
-});
-
-// Check Payment
-app.get('/api/check-payment/:invoiceId', async (req, res) => {
-    try {
-        const db = await readDB();
-
-        const student = (db.students || []).find(
-            s => s.invoiceId === req.params.invoiceId
-        );
-
-        if (student && student.status === 'paid') {
-            const isScientific = getStudentWritingGroup(student.shaba) === 'scientific';
-
-            const groupLink = isScientific
-                ? process.env.TELEGRAM_GROUP_LINK
-                : process.env.TELEGRAM_LITERATURE_GROUP_LINK;
-
-            return res.json({
-                success: true,
-                groupLink,
-                botLink:
-                    'https://t.me/' +
-                    process.env.TELEGRAM_BOT_USERNAME +
-                    '?start=' +
-                    student.invoiceId
-            });
-        }
-
-        return res.json({ success: false });
-
-    } catch (error) {
-        console.error('Check Payment Error:', error.message);
-
+        console.error('Registration Error:', error.message);
         return res.status(500).json({
             success: false,
-            error: 'Failed to check payment status'
+            error: 'Registration could not be completed. Please try again or contact support.'
         });
     }
 });
