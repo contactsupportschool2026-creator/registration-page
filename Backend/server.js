@@ -589,15 +589,9 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
+// This process serves the website and registration API only.
+// Telegram polling is intentionally NOT started here. Run bot.js
+// in exactly one dedicated process/service to avoid Telegram 409 conflicts.
 app.listen(PORT, () => {
-    console.log('Server running on port ' + PORT);
-
-    try {
-        require('./bot');
-    } catch (error) {
-        console.error(
-            '❌ Bot failed to start — server running without bot:',
-            error.message
-        );
-    }
+    console.log('Registration server running on port ' + PORT);
 });
