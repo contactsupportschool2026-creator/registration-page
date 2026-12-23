@@ -551,7 +551,10 @@
           <button class="group-select-btn" id="grp-sci-btn" onclick="loadEssays('scientific')">Scientific</button>
           <button class="group-select-btn" id="grp-lit-btn" onclick="loadEssays('literature')">Literature</button>
         </div>
-        <div id="essay-count">0</div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div id="essay-count">0</div>
+          <button class="tool-btn" id="teacher-logout-btn" title="Log out of the correction panel">Logout</button>
+        </div>
       </div>
       
       <div class="teacher-layout">
@@ -602,6 +605,6 @@
   </div>
 
   <script src="writing-topics.js?v=20261222-topics-fix"></script>
-  <script src="unified-test.js?v=20261222-topic-api-fix"></script>
+  <script src="unified-test.js?v=20261224-essays-jsonbin"></script>
 </body>
 </html>

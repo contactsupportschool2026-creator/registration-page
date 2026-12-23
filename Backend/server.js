@@ -8,6 +8,9 @@ require('dotenv').config();
 
 const { initializeDB, readDB, withDB } = require('./db');
 const { withRetry }                    = require('./retry');
+// ONLINE ESSAY DATABASE (JSONBin) — the single source of truth for
+// submitted/graded essays, shared by the website and the bot.
+const { initEssaysDB, readEssaysDB, withEssaysDB } = require('./essays-db');
 // Same file the Telegram bot uses — one single source of truth.
 const WRITING_TOPICS = require('./writing-topics.js');
 
@@ -47,6 +50,85 @@ app.use((req, res, next) => {
 app.use(express.static(path.join(__dirname, '..')));
 
 initializeDB();
+
+// Pull the online essay database (JSONBin) in the background. If the
+// service is unreachable we fall back to the local mirror and the next
+// successful write re-uploads everything.
+initEssaysDB();
+
+// ==========================================================
+// TEACHER PANEL SECURITY
+// ----------------------------------------------------------
+// The correction endpoints expose student essays, so they need more
+// than a one-time password check: login is rate-limited and returns a
+// session token that the panel sends with every essay request
+// (X-Teacher-Token header). Without a valid token the essay endpoints
+// answer 401 — student work can no longer be read by anyone who
+// just knows the URL.
+// ==========================================================
+const teacherSessions = new Map(); // token -> expiry (ms)
+const TEACHER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const loginAttempts = new Map();   // ip -> { count, firstAt }
+const MAX_LOGIN_ATTEMPTS = 8;
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+
+function clientIp(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
+    return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+
+function isLoginRateLimited(ip) {
+    const now = Date.now();
+    const entry = loginAttempts.get(ip);
+    if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) return false;
+    return entry.count >= MAX_LOGIN_ATTEMPTS;
+}
+
+function recordLoginFailure(ip) {
+    const now = Date.now();
+    const entry = loginAttempts.get(ip);
+    if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) {
+        loginAttempts.set(ip, { count: 1, firstAt: now });
+    } else {
+        entry.count += 1;
+    }
+}
+
+function clearLoginFailures(ip) {
+    loginAttempts.delete(ip);
+}
+
+function issueTeacherToken() {
+    // Expire stale sessions opportunistically.
+    const now = Date.now();
+    for (const [t, exp] of teacherSessions) {
+        if (exp < now) teacherSessions.delete(t);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    teacherSessions.set(token, now + TEACHER_SESSION_TTL_MS);
+    return token;
+}
+
+function isValidTeacherToken(req) {
+    const token = req.headers['x-teacher-token'];
+    if (!token || typeof token !== 'string') return false;
+    const exp = teacherSessions.get(token);
+    if (!exp) return false;
+    if (exp < Date.now()) {
+        teacherSessions.delete(token);
+        return false;
+    }
+    return true;
+}
+
+function requireTeacherAuth(req, res) {
+    if (!isValidTeacherToken(req)) {
+        res.status(401).json({ success: false, error: 'Teacher session expired. Please log in again.' });
+        return false;
+    }
+    return true;
+}
 
 function telegramNotify(text, chatId = null, parseMode = 'HTML') {
     if (!process.env.TELEGRAM_BOT_TOKEN) return Promise.resolve();
@@ -169,10 +251,10 @@ app.get('/api/get-assigned-test', async (req, res) => {
         const activeTests = db.activeTests || {};
         const activeWriting = db.activeWriting || {};
 
-        const submittedEssays = db.submittedEssays || {
-            scientific: [],
-            literature: []
-        };
+        // Submitted essays live in the ONLINE essay database (JSONBin),
+        // not in the local database.json — they must survive redeploys.
+        const essaysDB = await readEssaysDB();
+        const submittedEssays = essaysDB.submittedEssays;
 
         const student = students.find(s =>
             s.username &&
@@ -278,18 +360,29 @@ app.get('/api/get-assigned-test', async (req, res) => {
     }
 });
 
-// Teacher Login
+// Teacher Login — rate-limited; returns a session token that the
+// correction endpoints require (see TEACHER PANEL SECURITY above).
 app.post('/api/teacher-login', (req, res) => {
-    const { password } = req.body || {};
+    const ip = clientIp(req);
 
-    if (password === process.env.TEACHER_PASSWORD) {
-        return res.json({ success: true });
+    if (isLoginRateLimited(ip)) {
+        return res.status(429).json({ success: false, error: 'Too many attempts. Try again in a few minutes.' });
     }
 
+    const { password } = req.body || {};
+
+    if (password && process.env.TEACHER_PASSWORD && password === process.env.TEACHER_PASSWORD) {
+        clearLoginFailures(ip);
+        const token = issueTeacherToken();
+        return res.json({ success: true, token });
+    }
+
+    recordLoginFailure(ip);
     return res.json({ success: false });
 });
 
-// Submit Essay
+// Submit Essay — saved to the ONLINE essay database (JSONBin) so it
+// survives redeploys and is instantly visible in the teacher panel.
 app.post('/api/submit-essay', async (req, res) => {
     try {
         const { username, group, topicId, content } = req.body || {};
@@ -302,45 +395,55 @@ app.post('/api/submit-essay', async (req, res) => {
             return res.status(400).json({ success: false });
         }
 
+        const cleanGroup   = String(group);
+        const cleanTopicId = String(topicId);
+        const cleanContent = String(content).trim();
+
+        if (cleanGroup !== 'scientific' && cleanGroup !== 'literature') {
+            return res.status(400).json({ success: false });
+        }
+        if (!cleanContent || cleanContent.length > 20000) {
+            return res.status(400).json({ success: false });
+        }
+
         // Resolve the CANONICAL registered username (case-insensitive) so
         // essays are always stored under the same name the teacher sees,
         // and so the "already submitted" check cannot be bypassed by
         // typing the username with different capital letters.
-        let canonicalUsername = String(username).trim();
+        let canonicalUsername = String(username).trim().slice(0, 100);
+        const cleanKey = canonicalUsername.toLowerCase().replace(/^@+/, '');
+
+        const studentsDb = await readDB();
+        const student = (studentsDb.students || []).find(s =>
+            s.username && s.username.toLowerCase().replace(/^@+/, '') === cleanKey
+        );
+        if (student) canonicalUsername = student.username;
+
         let alreadySubmitted = false;
 
-        await withDB(db => {
-            if (!db.submittedEssays) {
-                db.submittedEssays = { scientific: [], literature: [] };
+        await withEssaysDB(essayDB => {
+            if (!Array.isArray(essayDB.submittedEssays[cleanGroup])) {
+                essayDB.submittedEssays[cleanGroup] = [];
             }
-
-            if (!Array.isArray(db.submittedEssays[group])) {
-                db.submittedEssays[group] = [];
-            }
-
-            const cleanKey = canonicalUsername.toLowerCase().replace(/^@+/, '');
-            const student = (db.students || []).find(s =>
-                s.username && s.username.toLowerCase().replace(/^@+/, '') === cleanKey
-            );
-            if (student) canonicalUsername = student.username;
 
             // Idempotency: if this student already submitted this topic,
             // do not save a second copy (double-click protection).
-            alreadySubmitted = db.submittedEssays[group].some(e =>
+            alreadySubmitted = essayDB.submittedEssays[cleanGroup].some(e =>
                 e.username && e.username.toLowerCase().replace(/^@+/, '') === cleanKey &&
-                e.topicId === topicId
+                e.topicId === cleanTopicId
             );
             if (alreadySubmitted) return;
 
-            db.submittedEssays[group].push({
-                id: Date.now().toString(),
+            essayDB.submittedEssays[cleanGroup].push({
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
                 username: canonicalUsername,
-                topicId,
-                content
+                topicId: cleanTopicId,
+                content: cleanContent,
+                submittedAt: new Date().toISOString()
             });
 
             console.log(
-                `[API /submit-essay] Essay saved successfully. Total for ${group}: ${db.submittedEssays[group].length}`
+                `[API /submit-essay] Essay saved to the online database. Total for ${cleanGroup}: ${essayDB.submittedEssays[cleanGroup].length}`
             );
         });
 
@@ -355,17 +458,18 @@ app.post('/api/submit-essay', async (req, res) => {
     }
 });
 
-// Get Essays for Correction
+// Get Essays for Correction — teacher only (session token required);
+// pulled live from the online JSONBin essay database.
 app.get('/api/get-essays-for-correction', async (req, res) => {
     try {
-        const { group } = req.query;
+        if (!requireTeacherAuth(req, res)) return;
 
-        const db = await readDB();
+        const group = req.query.group === 'literature' ? 'literature' : 'scientific';
 
-        const essays =
-            (db.submittedEssays && Array.isArray(db.submittedEssays[group]))
-                ? db.submittedEssays[group]
-                : [];
+        const essaysDB = await readEssaysDB(true); // force a fresh pull
+        const essays = Array.isArray(essaysDB.submittedEssays[group])
+            ? essaysDB.submittedEssays[group]
+            : [];
 
         return res.json({ essays });
 
@@ -376,9 +480,14 @@ app.get('/api/get-essays-for-correction', async (req, res) => {
     }
 });
 
-// Submit Essay Grade
+// Submit Essay Grade — teacher only (session token required). Moves the
+// essay from submittedEssays to gradedEssays inside the ONLINE essay
+// database; when the queue empties, the group leaderboard is sent to
+// Telegram and the active writing topic is cleared.
 app.post('/api/submit-essay-grade', async (req, res) => {
     try {
+        if (!requireTeacherAuth(req, res)) return;
+
         const {
             essayId,
             group,
@@ -387,80 +496,78 @@ app.post('/api/submit-essay-grade', async (req, res) => {
             correctedContent
         } = req.body || {};
 
+        const cleanGroup = group === 'literature' ? 'literature' : 'scientific';
+        const cleanGrade = parseInt(grade, 10);
+
+        if (!essayId || typeof essayId !== 'string') {
+            return res.status(400).json({ success: false, error: 'Missing essay id.' });
+        }
+        if (isNaN(cleanGrade) || cleanGrade < 0 || cleanGrade > 5) {
+            return res.status(400).json({ success: false, error: 'Grade must be between 0 and 5.' });
+        }
+
         let queueEmpty = false;
         let topicTitle = 'Writing Expression';
 
-        await withDB(db => {
-            if (!db.submittedEssays) {
-                db.submittedEssays = {
-                    scientific: [],
-                    literature: []
-                };
+        // The active-writing state (and its title) stays in the local
+        // students database — read it BEFORE anything is moved.
+        const localDb = await readDB();
+        if (
+            localDb.activeWriting &&
+            localDb.activeWriting[cleanGroup] &&
+            localDb.activeWriting[cleanGroup].title
+        ) {
+            topicTitle = localDb.activeWriting[cleanGroup].title;
+        }
+
+        await withEssaysDB(essayDB => {
+            if (!Array.isArray(essayDB.submittedEssays[cleanGroup])) {
+                essayDB.submittedEssays[cleanGroup] = [];
+            }
+            if (!Array.isArray(essayDB.gradedEssays[cleanGroup])) {
+                essayDB.gradedEssays[cleanGroup] = [];
             }
 
-            if (!db.gradedEssays) {
-                db.gradedEssays = {
-                    scientific: [],
-                    literature: []
-                };
-            }
-
-            if (!Array.isArray(db.submittedEssays[group])) {
-                db.submittedEssays[group] = [];
-            }
-
-            if (!Array.isArray(db.gradedEssays[group])) {
-                db.gradedEssays[group] = [];
-            }
-
-            const essayIdx = db.submittedEssays[group].findIndex(
+            const essayIdx = essayDB.submittedEssays[cleanGroup].findIndex(
                 e => e.id === essayId
             );
 
             if (essayIdx !== -1) {
-                const essay = db.submittedEssays[group][essayIdx];
+                const essay = essayDB.submittedEssays[cleanGroup][essayIdx];
 
-                db.gradedEssays[group].push({
+                essayDB.gradedEssays[cleanGroup].push({
                     username: essay.username,
-                    grade: parseInt(grade),
-                    notes,
+                    topicId: essay.topicId || null,
+                    grade: cleanGrade,
+                    notes: typeof notes === 'string' ? notes.slice(0, 5000) : '',
                     originalContent: essay.content,
-                    correctedContent
+                    correctedContent: typeof correctedContent === 'string' ? correctedContent.slice(0, 50000) : '',
+                    gradedAt: new Date().toISOString()
                 });
 
-                db.submittedEssays[group].splice(essayIdx, 1);
+                essayDB.submittedEssays[cleanGroup].splice(essayIdx, 1);
 
-                if (db.submittedEssays[group].length === 0) {
+                if (essayDB.submittedEssays[cleanGroup].length === 0) {
                     queueEmpty = true;
-
-                    if (
-                        db.activeWriting &&
-                        db.activeWriting[group] &&
-                        db.activeWriting[group].title
-                    ) {
-                        topicTitle = db.activeWriting[group].title;
-                    }
                 }
             }
         });
 
         if (queueEmpty) {
-            const db = await readDB();
-
-            const graded =
-                (db.gradedEssays && db.gradedEssays[group]) || [];
+            const essaysDB = await readEssaysDB();
+            const graded = essaysDB.gradedEssays[cleanGroup] || [];
 
             graded.sort((a, b) => b.grade - a.grade);
 
             let leaderboardMsg =
-                `<b>The grades for ${topicTitle} are available for review (${group.toUpperCase()})</b>\n\n` +
+                `<b>The grades for ${topicTitle} are available for review (${cleanGroup.toUpperCase()})</b>\n\n` +
                 `<b>Top Grades:</b>\n`;
 
             graded.slice(0, 5).forEach((e, i) => {
                 leaderboardMsg += `${i + 1}. ${e.username} - ${e.grade}/5\n`;
             });
 
-            const groupId = group === 'scientific'
+            const groupId = cleanGroup === 'scientific'
                 ? process.env.TELEGRAM_GROUP_CHAT_ID
                 : process.env.TELEGRAM_LITERATURE_GROUP_CHAT_ID;
 
@@ -468,13 +575,13 @@ app.post('/api/submit-essay-grade', async (req, res) => {
                 await telegramNotify(leaderboardMsg, groupId, 'HTML');
             } else {
                 console.error(
-                    `[Queue Empty] Group ID for ${group} is missing in environment variables!`
+                    `[Queue Empty] Group ID for ${cleanGroup} is missing in environment variables!`
                 );
             }
 
             await withDB(db => {
                 if (!db.activeWriting) db.activeWriting = {};
-                db.activeWriting[group] = null;
+                db.activeWriting[cleanGroup] = null;
             });
         }
 
