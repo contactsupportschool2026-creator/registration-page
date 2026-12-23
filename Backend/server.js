@@ -287,12 +287,33 @@ app.get('/api/get-assigned-test', async (req, res) => {
             : 'literature';
 
         if (activeTests[group]) {
-            return res.json({
-                valid: true,
-                type: 'reading',
-                testId: activeTests[group],
-                group
-            });
+            // Reading tests carry the same 48-hour window as writing
+            // topics. Entries written before this change are plain id
+            // strings and are still honoured as-is (they simply stay
+            // active until the teacher replaces or cancels them).
+            const testEntry = activeTests[group];
+            const testId = typeof testEntry === 'string' ? testEntry : testEntry.id;
+            const testExpiresAt = (testEntry && typeof testEntry === 'object')
+                ? testEntry.expiresAt
+                : null;
+
+            if (testExpiresAt && new Date(testExpiresAt) < new Date()) {
+                // The 48 hours are over → the test retires itself. Nothing
+                // else may remove a test early: only the teacher's "Cancel
+                // Current Test" button in the Telegram bot can do that.
+                await withDB(db => {
+                    db.activeTests[group] = null;
+                });
+
+                activeTests[group] = null;
+            } else {
+                return res.json({
+                    valid: true,
+                    type: 'reading',
+                    testId,
+                    group
+                });
+            }
         }
 
         if (activeWriting[group]) {
@@ -309,9 +330,16 @@ app.get('/api/get-assigned-test', async (req, res) => {
             if (activeWriting[group]) {
                 // Case-insensitive comparison so typing the username with
                 // different capital letters cannot bypass this check.
+                // The check is TOPIC-AWARE: an essay written for an older
+                // topic (for example one the teacher cancelled before
+                // correcting it) never blocks a student from a new topic.
+                const activeTopicId = activeWriting[group].id;
+                const usernameKey = student.username.toLowerCase().replace(/^@+/, '');
+                const sameStudent = e => e && e.username &&
+                    e.username.toLowerCase().replace(/^@+/, '') === usernameKey;
+
                 const alreadySubmitted = (submittedEssays[group] || []).some(
-                    e => e.username && student.username &&
-                         e.username.toLowerCase().replace(/^@+/, '') === student.username.toLowerCase().replace(/^@+/, '')
+                    e => sameStudent(e) && e.topicId === activeTopicId
                 );
 
                 if (alreadySubmitted) {
@@ -319,6 +347,20 @@ app.get('/api/get-assigned-test', async (req, res) => {
                         valid: true,
                         type: 'already_submitted',
                         message: 'Your essay has already been submitted. You have to wait until it\'s been corrected. You will be informed once the correction ends through the Telegram group.'
+                    });
+                }
+
+                // Already corrected for this topic? Tell the student the
+                // results are out instead of leaving them waiting.
+                const alreadyCorrected = ((essaysDB.gradedEssays || {})[group] || []).some(
+                    e => sameStudent(e) && e.topicId === activeTopicId
+                );
+
+                if (alreadyCorrected) {
+                    return res.json({
+                        valid: true,
+                        type: 'already_submitted',
+                        message: 'Your essay for this topic has already been corrected. The results were announced in your Telegram group.'
                     });
                 }
 
@@ -482,8 +524,10 @@ app.get('/api/get-essays-for-correction', async (req, res) => {
 
 // Submit Essay Grade — teacher only (session token required). Moves the
 // essay from submittedEssays to gradedEssays inside the ONLINE essay
-// database; when the queue empties, the group leaderboard is sent to
-// Telegram and the active writing topic is cleared.
+// database; when the queue empties, a topic-scoped leaderboard is sent
+// to the Telegram group. The active writing topic is NOT cleared here:
+// it stays available to students for its full 48-hour window and can
+// only be ended early by the teacher from the Telegram bot.
 app.post('/api/submit-essay-grade', async (req, res) => {
     try {
         if (!requireTeacherAuth(req, res)) return;
@@ -507,6 +551,7 @@ app.post('/api/submit-essay-grade', async (req, res) => {
         }
 
         let queueEmpty = false;
+        let gradedTopicId = null;
         let topicTitle = 'Writing Expression';
 
         // The active-writing state (and its title) stays in the local
@@ -534,6 +579,7 @@ app.post('/api/submit-essay-grade', async (req, res) => {
 
             if (essayIdx !== -1) {
                 const essay = essayDB.submittedEssays[cleanGroup][essayIdx];
+                gradedTopicId = essay.topicId || null;
 
                 essayDB.gradedEssays[cleanGroup].push({
                     username: essay.username,
@@ -553,36 +599,55 @@ app.post('/api/submit-essay-grade', async (req, res) => {
             }
         });
 
+        // Resolve the TRUE title of the topic that was just graded.
+        // Many topics share the generic title "Writing Expression", so
+        // the id is appended to keep the announcement distinguishable.
+        if (gradedTopicId) {
+            const gradedTopic = WRITING_TOPICS[gradedTopicId];
+            if (gradedTopic && gradedTopic.title) {
+                topicTitle = gradedTopic.title === 'Writing Expression'
+                    ? `${gradedTopic.title} (${gradedTopicId})`
+                    : gradedTopic.title;
+            }
+        }
+
         if (queueEmpty) {
             const essaysDB = await readEssaysDB();
-            const graded = essaysDB.gradedEssays[cleanGroup] || [];
+            // Leaderboard scoped to the topic that was just corrected —
+            // graded essays from older topics never leak into it.
+            const graded = (essaysDB.gradedEssays[cleanGroup] || [])
+                .filter(e => gradedTopicId == null || e.topicId === gradedTopicId);
 
             graded.sort((a, b) => b.grade - a.grade);
 
-            let leaderboardMsg =
-                `<b>The grades for ${topicTitle} are available for review (${cleanGroup.toUpperCase()})</b>\n\n` +
-                `<b>Top Grades:</b>\n`;
+            if (graded.length > 0) {
+                let leaderboardMsg =
+                    `<b>The grades for ${topicTitle} are available for review (${cleanGroup.toUpperCase()})</b>\n\n` +
+                    `<b>Top Grades:</b>\n`;
 
-            graded.slice(0, 5).forEach((e, i) => {
-                leaderboardMsg += `${i + 1}. ${e.username} - ${e.grade}/5\n`;
-            });
+                graded.slice(0, 5).forEach((e, i) => {
+                    leaderboardMsg += `${i + 1}. ${e.username} - ${e.grade}/5\n`;
+                });
 
-            const groupId = cleanGroup === 'scientific'
-                ? process.env.TELEGRAM_GROUP_CHAT_ID
-                : process.env.TELEGRAM_LITERATURE_GROUP_CHAT_ID;
+                const groupId = cleanGroup === 'scientific'
+                    ? process.env.TELEGRAM_GROUP_CHAT_ID
+                    : process.env.TELEGRAM_LITERATURE_GROUP_CHAT_ID;
 
-            if (groupId) {
-                await telegramNotify(leaderboardMsg, groupId, 'HTML');
-            } else {
-                console.error(
-                    `[Queue Empty] Group ID for ${cleanGroup} is missing in environment variables!`
-                );
+                if (groupId) {
+                    await telegramNotify(leaderboardMsg, groupId, 'HTML');
+                } else {
+                    console.error(
+                        `[Queue Empty] Group ID for ${cleanGroup} is missing in environment variables!`
+                    );
+                }
             }
 
-            await withDB(db => {
-                if (!db.activeWriting) db.activeWriting = {};
-                db.activeWriting[cleanGroup] = null;
-            });
+            // NOTE: the active writing topic is deliberately NOT cleared
+            // here. Per the workflow, a topic stays available to students
+            // for its full 48-hour window; the only ways it ends early
+            // are the teacher cancelling it from the Telegram bot
+            // (/setwritingexpression → Cancel Current Writing) or
+            // assigning a different test/topic to the same group.
         }
 
         return res.json({ success: true });

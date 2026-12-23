@@ -278,6 +278,19 @@ async function handleSearchQuery(chatId, query) {
 // ==========================================
 const pendingSetTest = new Map(); // chatId -> { step: 'group' | 'test', group: 'scientific' | 'literature' }
 
+// The reading tests the teacher can assign (same ids as ALL_TESTS in
+// unified-test.js). One shared list so the group-step buttons and the
+// assignment step always agree on both id AND title.
+const ADMIN_TEST_LIST = [
+    { id: '1032', title: 'Ethics in the Workplace' },
+    { id: '1033', title: 'Corruption in the Health Sector' },
+    { id: '1034', title: 'Ethics in Business' },
+    { id: '1035', title: 'The Indus Civilization' },
+    { id: '1036', title: "Algeria's UNESCO Heritage" },
+    { id: '1037', title: 'Ancient Civilizations' },
+    { id: '1038', title: 'Ordinary Unethical Behaviour' }
+];
+
 bot.onText(/^\/settest$/, async (msg) => {
     const chatId = msg.chat.id;
     if (!isAuthorized(chatId)) return;
@@ -336,15 +349,7 @@ bot.on('callback_query', async (query) => {
         const group = data === 'settest_group_scientific' ? 'scientific' : 'literature';
         pendingSetTest.set(chatId, { step: 'test', group });
 
-        const tests = [
-            { id: '1032', title: 'Ethics in the Workplace' },
-            { id: '1033', title: 'Corruption in the Health Sector' },
-            { id: '1034', title: 'Ethics in Business' },
-            { id: '1035', title: 'The Indus Civilization' },
-            { id: '1036', title: "Algeria's UNESCO Heritage" },
-            { id: '1037', title: 'Ancient Civilizations' },
-            { id: '1038', title: 'Ordinary Unethical Behaviour' }
-        ];
+        const tests = ADMIN_TEST_LIST;
 
         const buttons = tests.map(t => ([{
             text: `${t.id} - ${t.title}`,
@@ -394,23 +399,42 @@ bot.on('callback_query', async (query) => {
         const group = parts[0]; // scientific or literature
         const testId = parts[1]; // 1032, 1033, etc.
 
+        const testMeta  = ADMIN_TEST_LIST.find(t => t.id === testId);
+        const testTitle = testMeta ? testMeta.title : `Test ${testId}`;
+        // Same 48-hour window as writing topics: the test stays
+        // available to students for two full days, and the ONLY thing
+        // that can end it earlier is the teacher's own "Cancel Current
+        // Test" button in this same bot menu.
+        const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
         await withDB(db => {
             if (!db.activeTests) db.activeTests = { scientific: null, literature: null };
-            db.activeTests[group] = testId;
+            db.activeTests[group] = {
+                id: testId,
+                title: testTitle,
+                expiresAt: expiresAt.toISOString()
+            };
             // Mutual Exclusivity: Clear writing
             if (!db.activeWriting) db.activeWriting = { scientific: null, literature: null };
             db.activeWriting[group] = null;
         });
 
+        const expiryText = expiresAt.toLocaleString('en-GB', {
+            timeZone: 'Africa/Algiers',
+            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+
         await bot.editMessageText(
-            `✅ Test *${testId}* is now active for the *${group}* group.`,
+            `✅ Test *${testTitle}* is now active for the *${group}* group.\n\n` +
+            `⏳ Available to students for 48 hours — until *${expiryText}*.\n` +
+            `🚫 You can cancel it any time before that with "Cancel Current Test".`,
             {
                 chat_id: chatId,
                 message_id: query.message.message_id,
                 parse_mode: 'Markdown'
             }
         );
-        await bot.answerCallbackQuery(query.id, { text: 'Test assigned!' });
+        await bot.answerCallbackQuery(query.id, { text: 'Test assigned for 48 hours!' });
         pendingSetTest.delete(chatId);
     }
 });
@@ -518,20 +542,37 @@ bot.on('callback_query', async (query) => {
         }
 
         const topicTitle = topic.title;
+        // 48-hour window: the topic stays available to students for two
+        // full days; the only early exit is the teacher's own "Cancel
+        // Current Writing" button in this same bot menu.
+        const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
         await withDB(db => {
             if (!db.activeWriting) db.activeWriting = { scientific: null, literature: null };
-            // Calculate expiration: 48 hours from now (in milliseconds)
-            const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
-            db.activeWriting[group] = { id: topicId, title: topicTitle, expiresAt: expiresAt };
+            db.activeWriting[group] = {
+                id: topicId,
+                title: topicTitle,
+                expiresAt: expiresAt.toISOString()
+            };
             if (!db.activeTests) db.activeTests = { scientific: null, literature: null };
             db.activeTests[group] = null;
         });
 
-        await bot.editMessageText(`✅ Writing topic is now active for the *${group}* group:\n\n${String(topic.topic || topicTitle).slice(0, 200)}...`, {
-            chat_id: chatId, message_id: query.message.message_id, parse_mode: 'Markdown'
+        const expiryText = expiresAt.toLocaleString('en-GB', {
+            timeZone: 'Africa/Algiers',
+            day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
         });
-        await bot.answerCallbackQuery(query.id, { text: 'Writing assigned!' });
+
+        await bot.editMessageText(
+            `✍️ Writing topic is now active for the *${group}* group:\n\n` +
+            `${String(topic.topic || topicTitle).slice(0, 200)}...\n\n` +
+            `⏳ Available to students for 48 hours — until *${expiryText}*.\n` +
+            `🚫 You can cancel it any time before that with "Cancel Current Writing".`,
+            {
+                chat_id: chatId, message_id: query.message.message_id, parse_mode: 'Markdown'
+            }
+        );
+        await bot.answerCallbackQuery(query.id, { text: 'Writing assigned for 48 hours!' });
         return;
     }
 
