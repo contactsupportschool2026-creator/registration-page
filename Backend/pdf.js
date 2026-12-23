@@ -145,7 +145,7 @@ async function generateEssayPDF(essay) {
         const doc = new PDFDocument({ margin: 50, size: 'A4' });
         const chunks = [];
         doc.on('data', chunk => chunks.push(chunk));
-        doc.on('end',  ()   => resolve(Buffer.concat(chunks)));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
         doc.on('error', err => reject(err));
 
         doc.registerFont('NotoSans', font.regular);
