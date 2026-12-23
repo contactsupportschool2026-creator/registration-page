@@ -6,6 +6,9 @@ const cronJobs = [];
 
 const { initializeDB, readDB, withDB } = require('./db');
 const { withRetry }                    = require('./retry');
+// ONLINE ESSAY DATABASE (JSONBin) — same module the website uses, so
+// the bot and the teacher panel always see the exact same essays.
+const { readEssaysDB, withEssaysDB }  = require('./essays-db');
 // SINGLE SOURCE OF TRUTH for writing topics. server.js copies this same
 // file to the site root at startup so the Student Hub loads the exact
 // same list the bot uses — the two sides can never drift apart again.
@@ -398,6 +401,7 @@ bot.on('callback_query', async (query) => {
             if (!db.activeWriting) db.activeWriting = { scientific: null, literature: null };
             db.activeWriting[group] = null;
         });
+
         await bot.editMessageText(
             `✅ Test *${testId}* is now active for the *${group}* group.`,
             {
@@ -537,8 +541,10 @@ bot.on('callback_query', async (query) => {
         const group = data.replace('setwrit_release_', '');
         
         try {
-            const db = await readDB();
-            const gradedEssays = (db.gradedEssays && db.gradedEssays[group]) || [];
+            // Graded essays live in the ONLINE essay database (JSONBin),
+            // shared with the teacher panel — one single source of truth.
+            const essaysDB = await readEssaysDB(true);
+            const gradedEssays = (essaysDB.gradedEssays && essaysDB.gradedEssays[group]) || [];
             
             if (gradedEssays.length === 0) {
                 await bot.answerCallbackQuery(query.id, { text: 'No graded essays to release.' });
@@ -568,9 +574,9 @@ bot.on('callback_query', async (query) => {
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
             
-            // Clear the graded essays array after releasing them so they aren't sent twice
-            await withDB(db => {
-                if (db.gradedEssays) db.gradedEssays[group] = [];
+            // Clear the graded essays after releasing them so they aren't sent twice
+            await withEssaysDB(essayDB => {
+                if (essayDB.gradedEssays) essayDB.gradedEssays[group] = [];
             });
 
             await bot.editMessageText(`✅ Released ${gradedEssays.length} PDF(s) for ${group}.\nYou can now forward them to the students.`, {
