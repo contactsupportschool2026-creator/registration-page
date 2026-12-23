@@ -338,6 +338,7 @@ let userAnswers = {};
 let studentUsername = "";
 let currentGroup = "";
 let currentEssay = null;
+let teacherToken = null; // session token from /api/teacher-login
 window.essayQueue = [];
 
 // ========== DOM ==========
@@ -371,6 +372,10 @@ const wordCountSpan = document.getElementById('word-count');
 
 // ========== INIT ==========
 function init() {
+  // Keep the teacher logged in across page refreshes (sessions expire
+  // server-side; an expired token is handled gracefully via 401).
+  try { teacherToken = sessionStorage.getItem('teacherToken') || null; } catch (_) {}
+
   function checkReady() {
     startBtn.disabled = !usernameInput.value.trim();
   }
@@ -408,6 +413,27 @@ function init() {
 
   if(pdfBtn) pdfBtn.addEventListener("click", generatePDF);
 
+  // Teacher panel logout — clears the session token and returns to the
+  // student start screen.
+  const teacherLogoutBtn = document.getElementById('teacher-logout-btn');
+  if (teacherLogoutBtn) {
+    teacherLogoutBtn.addEventListener('click', () => {
+      teacherToken = null;
+      try { sessionStorage.removeItem('teacherToken'); } catch (_) {}
+      teacherPanelScreen.classList.remove("active");
+      startScreen.classList.add("active");
+      usernameInput.value = "";
+      startBtn.disabled = true;
+      statusMessage.style.display = "none";
+      startTitle.textContent = "Student Hub";
+      startSubtitle.textContent = "Enter your Telegram username to start the assigned test";
+      usernameLabel.textContent = "Telegram Username";
+      usernameInput.type = "text";
+      usernameInput.placeholder = "@username";
+      startBtn.onclick = handleStart;
+    });
+  }
+
   // Word Count Listener
   if(writingArea) {
     writingArea.addEventListener('input', () => {
@@ -431,35 +457,7 @@ async function handleStart() {
 
   // Teacher Login Check
   if (studentUsername.toLowerCase() === "@duatm") {
-    startTitle.textContent = "Welcome Teacher";
-    startSubtitle.textContent = "Enter your password to access the correction panel";
-    usernameLabel.textContent = "Password";
-    usernameInput.type = "password";
-    usernameInput.value = "";
-    startBtn.disabled = true;
-    statusMessage.style.display = "none";
-
-    startBtn.onclick = async () => {
-      const password = usernameInput.value;
-      try {
-        const res = await fetch('/api/teacher-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password })
-        });
-        const data = await res.json();
-        if (data.success) {
-          startScreen.classList.remove("active");
-          teacherPanelScreen.classList.add("active");
-        } else {
-          statusMessage.style.display = "block";
-          statusMessage.textContent = "Incorrect password.";
-        }
-      } catch (err) {
-        statusMessage.style.display = "block";
-        statusMessage.textContent = "Network error.";
-      }
-    };
+    showTeacherLoginScreen();
     return;
   }
 
@@ -551,6 +549,64 @@ async function handleStart() {
     startBtn.disabled = false;
     startBtn.textContent = "Continue";
   }
+}
+
+// Shows the teacher password screen and wires the login attempt.
+function showTeacherLoginScreen() {
+  startTitle.textContent = "Welcome Teacher";
+  startSubtitle.textContent = "Enter your password to access the correction panel";
+  usernameLabel.textContent = "Password";
+  usernameInput.type = "password";
+  usernameInput.value = "";
+  startBtn.disabled = true;
+  statusMessage.style.display = "none";
+
+  startBtn.onclick = async () => {
+    const password = usernameInput.value;
+    startBtn.disabled = true;
+    startBtn.textContent = "Checking...";
+    try {
+      const res = await fetch('/api/teacher-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const data = await res.json();
+      startBtn.disabled = false;
+      startBtn.textContent = "Continue";
+      if (data.success) {
+        // The server returns a session token; every essay request from
+        // now on sends it in the X-Teacher-Token header.
+        teacherToken = data.token || null;
+        if (teacherToken) {
+          try { sessionStorage.setItem('teacherToken', teacherToken); } catch (_) {}
+        }
+        startScreen.classList.remove("active");
+        teacherPanelScreen.classList.add("active");
+      } else if (res.status === 429) {
+        statusMessage.style.display = "block";
+        statusMessage.textContent = data.error || "Too many attempts. Please wait a few minutes.";
+      } else {
+        statusMessage.style.display = "block";
+        statusMessage.textContent = "Incorrect password.";
+      }
+    } catch (err) {
+      startBtn.disabled = false;
+      startBtn.textContent = "Continue";
+      statusMessage.style.display = "block";
+      statusMessage.textContent = "Network error.";
+    }
+  };
+}
+
+// Called when the teacher session expires (HTTP 401 from the server).
+function handleTeacherSessionExpired() {
+  teacherToken = null;
+  try { sessionStorage.removeItem('teacherToken'); } catch (_) {}
+  alert("Your teacher session expired. Please log in again.");
+  teacherPanelScreen.classList.remove("active");
+  startScreen.classList.add("active");
+  showTeacherLoginScreen();
 }
 
 function openTextOverlay() {
@@ -988,21 +1044,32 @@ async function loadEssays(group) {
   document.getElementById('grp-sci-btn').classList.toggle('active', group === 'scientific');
   document.getElementById('grp-lit-btn').classList.toggle('active', group === 'literature');
 
+  const essayContentEl = document.getElementById('essay-content');
+  essayContentEl.innerHTML = "Loading essays from the online database...";
+
   try {
-    const res = await fetch(`/api/get-essays-for-correction?group=${group}`);
+    const res = await fetch(`/api/get-essays-for-correction?group=${group}`, {
+      headers: teacherToken ? { 'X-Teacher-Token': teacherToken } : {}
+    });
+
+    if (res.status === 401) {
+      return handleTeacherSessionExpired();
+    }
+
     const data = await res.json();
-    window.essayQueue = data.essays;
+    window.essayQueue = Array.isArray(data.essays) ? data.essays : [];
     document.getElementById('essay-count').textContent = window.essayQueue.length;
 
     if (window.essayQueue.length > 0) {
       renderNextEssay();
     } else {
-      document.getElementById('essay-content').innerHTML = "No essays left for this group.";
+      essayContentEl.innerHTML = "No essays left for this group.";
       document.getElementById('teacher-notes').value = "";
       document.getElementById('grade-input').value = "";
     }
   } catch (err) {
     console.error(err);
+    essayContentEl.innerHTML = "Could not load essays. Check your connection and tap the group button again.";
   }
 }
 
@@ -1062,7 +1129,10 @@ async function submitGrade() {
   try {
     const res = await fetch('/api/submit-essay-grade', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(teacherToken ? { 'X-Teacher-Token': teacherToken } : {})
+      },
       body: JSON.stringify({
         essayId: currentEssay.id,
         group: currentGroup,
@@ -1071,6 +1141,11 @@ async function submitGrade() {
         correctedContent
       })
     });
+
+    if (res.status === 401) {
+      return handleTeacherSessionExpired();
+    }
+
     const data = await res.json();
 
     if (data.success) {
