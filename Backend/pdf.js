@@ -6,7 +6,7 @@ const PDFDocument = require('pdfkit');
 const https       = require('https');
 const http        = require('http');
 
-let _fontCache = null; 
+let _fontCache = null;
 
 const FONT_URL_REGULAR = 'https://github.com/google/fonts/raw/main/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf';
 
@@ -145,12 +145,12 @@ async function generateEssayPDF(essay) {
         const doc = new PDFDocument({ margin: 50, size: 'A4' });
         const chunks = [];
         doc.on('data', chunk => chunks.push(chunk));
-        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('end',  ()   => resolve(Buffer.concat(chunks)));
         doc.on('error', err => reject(err));
 
         doc.registerFont('NotoSans', font.regular);
         doc.registerFont('NotoSansBold', font.bold);
-        
+
         // Strip HTML tags for PDF text
         let cleanContent = essay.correctedContent || '';
         cleanContent = cleanContent.replace(/<br\s*\/?>/g, '\n');
@@ -158,16 +158,16 @@ async function generateEssayPDF(essay) {
 
         doc.font('NotoSansBold').fontSize(18).fillColor('#004d40').text(`Student: ${essay.username}`, { align: 'left' });
         doc.moveDown(0.5);
-        doc.font('NotoSansBold').fontSize(14).fillColor('black').text(`Grade: ${essay.grade}/100`);
+        doc.font('NotoSansBold').fontSize(14).fillColor('black').text(`Grade: ${essay.grade}/5`);
         doc.moveDown(1);
-        
+
         doc.font('NotoSansBold').fontSize(12).text('Teacher Notes:', { underline: true });
         doc.font('NotoSans').fontSize(11).text(essay.notes || 'None');
         doc.moveDown(1);
-        
+
         doc.font('NotoSansBold').fontSize(12).text('Corrected Essay:', { underline: true });
         doc.font('NotoSans').fontSize(11).text(cleanContent, { lineGap: 4 });
-        
+
         doc.end();
     });
 }

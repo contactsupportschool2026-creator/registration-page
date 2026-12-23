@@ -347,7 +347,7 @@
         border-radius: 12px;
         padding: 20px;
         margin: 20px 0;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        box-shadow: 0 4px 15px rgba(0,77,64,0.05);
         text-align: left;
     }
     .breakdown-row {
@@ -403,7 +403,7 @@
     .dict-modal-header h3 { font-family: 'Poppins', sans-serif; font-size: 1.1rem; font-weight: 700; }
     .dict-close-btn { background: transparent; border: none; color: #fff; font-size: 1.8rem; cursor: pointer; line-height: 1; }
 
-    .dict-modal-text { padding: 20px; overflow-y: auto; font-family: 'Poppins', sans-serif; font-size: 0.9rem; line-height: 1.6; color: #333; }
+    .dict-modal-text { padding: 20px; overflow-y: auto; font-family: 'Poppins', sans-serif; font-size: 0.9rem; line-height: .6; color: #333; }
     .dict-modal-text p { text-align: left; margin-bottom: 12px; }
     .highlight-word { background: var(--light-green); padding: 2px 6px; border-radius: 4px; }
 
@@ -551,7 +551,10 @@
           <button class="group-select-btn" id="grp-sci-btn" onclick="loadEssays('scientific')">Scientific</button>
           <button class="group-select-btn" id="grp-lit-btn" onclick="loadEssays('literature')">Literature</button>
         </div>
-        <div id="essay-count">0</div>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div id="essay-count">0</div>
+          <button class="tool-btn" id="teacher-logout-btn" title="Log out of the correction panel">Logout</button>
+        </div>
       </div>
       
       <div class="teacher-layout">
@@ -602,6 +605,6 @@
   </div>
 
   <script src="writing-topics.js?v=20261222-topics-fix"></script>
-  <script src="unified-test.js?v=20261222-topic-api-fix"></script>
+  <script src="unified-test.js?v=20261224-essays-jsonbin"></script>
 </body>
 </html>
