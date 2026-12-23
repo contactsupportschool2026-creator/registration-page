@@ -369,6 +369,7 @@ const startSubtitle = document.getElementById("start-subtitle");
 const usernameLabel = document.getElementById("username-label");
 const writingArea = document.getElementById('writing-area');
 const wordCountSpan = document.getElementById('word-count');
+const teacherPdfBtn = document.getElementById('teacher-pdf-btn');
 
 // ========== INIT ==========
 function init() {
@@ -432,6 +433,14 @@ function init() {
       usernameInput.placeholder = "@username";
       startBtn.onclick = handleStart;
     });
+  }
+
+  // Teacher panel — one-click PDF of the corrected essay currently on
+  // screen. (After clicking "Next" the PDF is also generated
+  // automatically from a snapshot of what was just submitted, so the
+  // teacher can download it and send it to the student on Telegram.)
+  if (teacherPdfBtn) {
+    teacherPdfBtn.addEventListener('click', downloadCurrentEssayPDF);
   }
 
   // Word Count Listener
@@ -1063,6 +1072,7 @@ async function loadEssays(group) {
     if (window.essayQueue.length > 0) {
       renderNextEssay();
     } else {
+      currentEssay = null;
       essayContentEl.innerHTML = "No essays left for this group.";
       document.getElementById('teacher-notes').value = "";
       document.getElementById('grade-input').value = "";
@@ -1075,6 +1085,7 @@ async function loadEssays(group) {
 
 function renderNextEssay() {
   if (window.essayQueue.length === 0) {
+    currentEssay = null;
     document.getElementById('essay-content').innerHTML = "All essays corrected!";
     return;
   }
@@ -1149,12 +1160,32 @@ async function submitGrade() {
     const data = await res.json();
 
     if (data.success) {
+      // ===== Corrected-essay PDF (one click) =====
+      // Snapshot everything BEFORE the next essay replaces the screen,
+      // then generate the PDF the teacher downloads and sends to this
+      // student on Telegram. Runs in the background — grading never
+      // waits on it, and the manual "Download PDF" button uses the
+      // exact same generator from the current screen.
+      if (typeof html2canvas !== 'undefined' && window.jspdf) {
+        generateCorrectedEssayPDF({
+          username: currentEssay.username,
+          topicTitle: getTopicTitleForEssay(currentEssay),
+          grade: parseInt(grade, 10),
+          notes: notes,
+          correctedHTML: correctedContent
+        }).catch(err => {
+          console.error('Automatic corrected-essay PDF failed:', err);
+          alert("The grade was saved, but the PDF could not be generated automatically.");
+        });
+      }
+
       window.essayQueue = window.essayQueue.filter(e => e.id !== currentEssay.id);
       document.getElementById('essay-count').textContent = window.essayQueue.length;
 
       if (window.essayQueue.length > 0) {
         renderNextEssay();
       } else {
+        currentEssay = null;
         document.getElementById('essay-content').innerHTML = "All essays corrected for this group!";
         document.getElementById('teacher-notes').value = "";
         document.getElementById('grade-input').value = "";
@@ -1172,6 +1203,151 @@ async function submitGrade() {
     }
   } catch (err) {
     alert("Network error.");
+  }
+}
+
+// ==========================================
+// TEACHER PANEL — CORRECTED-ESSAY PDF
+// One click → a PDF of the corrected essay,
+// titled with the student's Telegram username
+// and the topic title, which the teacher then
+// downloads and sends to the student.
+// ==========================================
+
+// Essays store only topicId — resolve the human-readable title from
+// writing-topics.js (the same single source of truth the bot uses).
+function getTopicTitleForEssay(essay) {
+  const fallback = "Writing Expression";
+  if (!essay || !essay.topicId) return fallback;
+  const topic = (window.WRITING_TOPICS || {})[essay.topicId];
+  if (topic && topic.title) {
+    // Several topics share the generic title "Writing Expression";
+    // appending the id keeps those PDFs distinguishable.
+    return topic.title === fallback
+      ? `${fallback} (${essay.topicId})`
+      : topic.title;
+  }
+  return fallback;
+}
+
+function escapeHTML(str) {
+  return String(str === null || str === undefined ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Builds the PDF page off-screen, captures it with html2canvas and
+// saves it with jsPDF. Rendering the composed page itself (instead of
+// writing plain text) keeps every annotation — colours, highlights,
+// underlines, strikethroughs — exactly as the teacher drew them, and
+// keeps Arabic/RTL notes readable.
+async function generateCorrectedEssayPDF(snapshot) {
+  const preview = document.getElementById('pdf-preview-container');
+  if (!preview) throw new Error('PDF preview container missing');
+  if (typeof html2canvas === 'undefined' || !window.jspdf) {
+    throw new Error('PDF libraries not loaded');
+  }
+
+  const username = String(snapshot.username || 'student').trim();
+  const topicTitle = String(snapshot.topicTitle || 'Writing Expression').trim();
+  const grade = (snapshot.grade === 0 || snapshot.grade) ? snapshot.grade : '–';
+  const notes = String(snapshot.notes || '').trim();
+  // The panel prepends "Student: @xxx" to the essay — the PDF header
+  // already shows it, so strip the duplicate.
+  const correctedHTML = String(snapshot.correctedHTML || '')
+    .replace(/^\s*<strong>\s*Student:\s*[^<]*<\/strong>\s*(?:<br\s*\/?>\s*)*/i, '');
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  preview.innerHTML = `
+    <div style="font-family: 'Poppins', 'Segoe UI', Tahoma, Arial, sans-serif; padding: 48px 52px; color: #111; background: #ffffff;">
+      <div style="border-bottom: 4px solid #004d40; padding-bottom: 18px; margin-bottom: 26px;">
+        <div style="font-size: 30px; font-weight: 800; color: #004d40;">Corrected Essay</div>
+        <div style="font-size: 17px; font-weight: 600; margin-top: 10px;">Student: <strong>${escapeHTML(username)}</strong></div>
+        <div style="font-size: 17px; font-weight: 600; margin-top: 4px;">Topic: <strong>${escapeHTML(topicTitle)}</strong></div>
+        <div style="font-size: 12px; color: #777; margin-top: 8px;">Corrected on ${dateStr}</div>
+      </div>
+
+      <div style="font-size: 15px; line-height: 1.85; color: #222; white-space: pre-wrap; unicode-bidi: plaintext;">${correctedHTML}</div>
+
+      <div style="margin-top: 34px; border-top: 2px solid #004d40; padding-top: 18px;">
+        <div style="font-size: 15px; font-weight: 700; color: #004d40; margin-bottom: 6px;">Teacher Notes</div>
+        <div style="font-size: 14px; line-height: 1.7; color: #222; white-space: pre-wrap; unicode-bidi: plaintext;">${notes ? escapeHTML(notes) : '—'}</div>
+      </div>
+
+      <div style="margin-top: 28px; font-size: 20px; font-weight: 800; color: #004d40;">Grade: ${escapeHTML(grade)} / 5</div>
+    </div>`;
+
+  // Give the browser a tick to apply the styles before capturing.
+  await new Promise(resolve => setTimeout(resolve, 60));
+
+  const canvas = await html2canvas(preview, {
+    scale: 2,
+    backgroundColor: '#ffffff',
+    useCORS: true,
+    logging: false
+  });
+
+  const imgData = canvas.toDataURL('image/jpeg', 0.92);
+
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p', 'mm', 'a4');
+
+  const PAGE_W = 210, PAGE_H = 297, MARGIN = 8;
+  const imgW = PAGE_W - MARGIN * 2;
+  const imgH = canvas.height * imgW / canvas.width;
+  const pageContentH = PAGE_H - MARGIN * 2;
+
+  let heightLeft = imgH;
+  pdf.addImage(imgData, 'JPEG', MARGIN, MARGIN, imgW, imgH);
+  heightLeft -= pageContentH;
+
+  while (heightLeft > 0) {
+    pdf.addPage();
+    pdf.addImage(imgData, 'JPEG', MARGIN, heightLeft - imgH + MARGIN, imgW, imgH);
+    heightLeft -= pageContentH;
+  }
+
+  // File name from the student's Telegram username + topic title,
+  // e.g. "Corrected Essay - @duatm - Nepotism.pdf" (safe on every OS).
+  const safePart = s => s.replace(/[\\/?%*:|"<>\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').trim() || 'Untitled';
+  pdf.save(`Corrected Essay - ${safePart(username)} - ${safePart(topicTitle)}.pdf`);
+
+  preview.innerHTML = '';
+}
+
+// Manual trigger — builds the PDF from whatever is currently on screen
+// (the essay being corrected, with its annotations, notes and grade).
+async function downloadCurrentEssayPDF() {
+  if (!currentEssay) {
+    alert('Select an essay to correct first.');
+    return;
+  }
+  if (typeof html2canvas === 'undefined' || !window.jspdf) {
+    alert('The PDF engine did not load. Check your connection and refresh the page.');
+    return;
+  }
+
+  const btn = teacherPdfBtn;
+  const oldLabel = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Generating PDF...'; }
+
+  try {
+    await generateCorrectedEssayPDF({
+      username: currentEssay.username,
+      topicTitle: getTopicTitleForEssay(currentEssay),
+      grade: document.getElementById('grade-input').value,
+      notes: document.getElementById('teacher-notes').value,
+      correctedHTML: document.getElementById('essay-content').innerHTML
+    });
+  } catch (err) {
+    console.error('Corrected-essay PDF failed:', err);
+    alert('Could not generate the PDF. Please try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldLabel; }
   }
 }
 
